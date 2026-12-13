@@ -8,6 +8,10 @@ Android 本地下载工具。
 | 种子 / 磁力 | `:engine-torrent` | 已实现（M2）：磁力/种子、进度、暂停删除、导出到 Download/<种子名>/ |
 | 网页嗅探 | `:engine-sniff` | 已实现（M3）：WebView 抓流、HLS 下载/AES-128/MediaMuxer 合并 |
 
+## 合规
+
+许可、隐私、能力边界与发布检查清单见 [docs/COMPLIANCE.md](docs/COMPLIANCE.md)。
+
 ## 发行版本
 
 | flavor | 能力 | arm64 体积 | 依赖 |

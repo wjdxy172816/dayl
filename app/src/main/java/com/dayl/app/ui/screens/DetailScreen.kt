@@ -51,7 +51,8 @@ fun DetailScreen(
     task: TaskUi?,
     onToggle: (Long) -> Unit,
     onDelete: (Long) -> Unit,
-    onSaveSelection: (Set<Int>) -> Unit
+    onSaveSelection: (Set<Int>) -> Unit,
+    onOpenFile: () -> Unit
 ) {
     if (task == null) return
 
@@ -143,7 +144,7 @@ fun DetailScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             val (label, action) = when (task.status) {
                 TaskStatus.DOWNLOADING -> "暂停" to { onToggle(task.id) }
-                TaskStatus.COMPLETED -> "打开" to { }
+                TaskStatus.COMPLETED -> "打开" to onOpenFile
                 else -> "继续" to { onToggle(task.id) }
             }
             ActionButton(label, primary = true, onClick = action)

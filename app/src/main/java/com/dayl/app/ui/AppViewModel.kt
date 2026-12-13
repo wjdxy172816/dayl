@@ -143,6 +143,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             etaLabel = if (etaSeconds > 0) formatEta(etaSeconds) else "",
             status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.WAITING),
             errorLabel = errorCode,
+            filePath = filePath,
             torrentFiles = runCatching {
                 val array = JSONArray(filesJson)
                 (0 until array.length()).map { i ->

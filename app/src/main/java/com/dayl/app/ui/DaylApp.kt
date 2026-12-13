@@ -52,14 +52,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayl.app.BuildConfig
+import android.widget.Toast
 import com.dayl.app.R
+import com.dayl.app.util.OpenResult
+import com.dayl.app.util.TaskOpener
 import com.dayl.app.ui.components.MiniButton
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.app.ui.screens.DetailScreen
 import com.dayl.app.ui.screens.FilesScreen
 import com.dayl.app.ui.screens.NewTaskScreen
 import com.dayl.app.ui.screens.SettingsScreen
-import com.dayl.app.ui.screens.SniffScreen
+import com.dayl.app.ui.SniffRoute
 import com.dayl.app.ui.screens.TasksScreen
 import com.dayl.core.ui.theme.DaylPalette
 import com.dayl.engine.api.TaskStatus
@@ -106,6 +109,17 @@ fun DaylApp(viewModel: AppViewModel) {
             }.onFailure { viewModel.showMessage("种子导入失败") }
         }
     }
+    val openFile: (TaskUi) -> Unit = { task ->
+        when (TaskOpener.open(context, task.filePath)) {
+            OpenResult.OPENED -> Unit
+            OpenResult.DIRECTORY -> Toast.makeText(
+                context, "已保存到 " + TaskOpener.displayPath(task.filePath), Toast.LENGTH_SHORT
+            ).show()
+            OpenResult.MISSING -> Toast.makeText(
+                context, "文件不存在或已被清理", Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
     val pickTorrent = {
         torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream"))
     }
@@ -147,7 +161,8 @@ fun DaylApp(viewModel: AppViewModel) {
                             onImportTorrent = pickTorrent,
                             onSniff = { route = ROUTE_SNIFF },
                             showTorrent = BuildConfig.FEATURE_TORRENT,
-                            showSniff = BuildConfig.FEATURE_SNIFF
+                            showSniff = BuildConfig.FEATURE_SNIFF,
+                            onOpenFile = { id -> tasks.firstOrNull { it.id == id }?.let(openFile) }
                         )
                         1 -> FilesScreen(tasks) { name -> toast("已打开：$name") }
                         else -> SettingsScreen(
@@ -174,7 +189,7 @@ fun DaylApp(viewModel: AppViewModel) {
                         showSniff = BuildConfig.FEATURE_SNIFF,
                         onMessage = ::toast
                     )
-                    ROUTE_SNIFF -> SniffScreen(
+                    ROUTE_SNIFF -> SniffRoute(
                         onDownload = { url, headers ->
                             viewModel.createSniffTask(url, headers)
                             route = ROUTE_HOME
@@ -186,7 +201,8 @@ fun DaylApp(viewModel: AppViewModel) {
                         task = tasks.firstOrNull { it.id == detailId },
                         onToggle = ::toggle,
                         onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } },
-                        onSaveSelection = { selected -> viewModel.updateSelection(detailId, selected) }
+                        onSaveSelection = { selected -> viewModel.updateSelection(detailId, selected) },
+                        onOpenFile = { tasks.firstOrNull { it.id == detailId }?.let(openFile) }
                     )
                 }
             }

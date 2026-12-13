@@ -25,6 +25,7 @@ fun TasksScreen(
     onOpenTask: (Long) -> Unit,
     onToggle: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onOpenFile: (Long) -> Unit,
     onNew: () -> Unit,
     onImportTorrent: () -> Unit,
     onSniff: () -> Unit,
@@ -69,6 +70,7 @@ fun TasksScreen(
                         TaskCard(
                             task = task,
                             onOpen = { onOpenTask(task.id) },
+                            onOpenFile = { onOpenFile(task.id) },
                             onToggle = { onToggle(task.id) },
                             onDelete = { onDelete(task.id) }
                         )
@@ -82,6 +84,7 @@ fun TasksScreen(
                         TaskCard(
                             task = task,
                             onOpen = { onOpenTask(task.id) },
+                            onOpenFile = { onOpenFile(task.id) },
                             onToggle = { onToggle(task.id) },
                             onDelete = { onDelete(task.id) }
                         )

@@ -183,6 +183,7 @@ private fun TaskUi.metaColor(): Color = when (status) {
 fun TaskCard(
     task: TaskUi,
     onOpen: () -> Unit,
+    onOpenFile: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -245,7 +246,7 @@ fun TaskCard(
                 TaskStatus.PAUSED, TaskStatus.WAITING, TaskStatus.FAILED, TaskStatus.WAITING_NETWORK ->
                     MiniButton("继续", R.drawable.ic_play, primary = true, onClick = onToggle)
                 TaskStatus.VERIFYING -> MiniButton("校验中", R.drawable.ic_check, enabled = false) {}
-                else -> MiniButton("打开", R.drawable.ic_eye) { onOpen() }
+                else -> MiniButton("打开", R.drawable.ic_eye) { onOpenFile() }
             }
             MiniButton("", R.drawable.ic_trash, danger = true, onClick = onDelete)
         }
