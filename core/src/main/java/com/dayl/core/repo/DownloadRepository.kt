@@ -31,8 +31,8 @@ class DownloadRepository(private val dao: DownloadDao) {
         return id
     }
 
-    suspend fun updateProgress(id: Long, downloaded: Long, total: Long) =
-        dao.updateProgress(id, downloaded, total, System.currentTimeMillis())
+    suspend fun updateProgress(id: Long, downloaded: Long, total: Long, speedBps: Long, etaSeconds: Long) =
+        dao.updateProgress(id, downloaded, total, speedBps, etaSeconds, System.currentTimeMillis())
 
     suspend fun updateStatus(id: Long, status: TaskStatus, error: String?) =
         dao.updateStatus(id, status.name, error, System.currentTimeMillis())
@@ -42,6 +42,8 @@ class DownloadRepository(private val dao: DownloadDao) {
 
     suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long) =
         dao.updateMeta(id, etag, lastModified, total, System.currentTimeMillis())
+
+    suspend fun markInterrupted() = dao.markInterrupted()
 
     suspend fun getSegments(id: Long): List<SegmentEntity> = dao.getSegments(id)
 

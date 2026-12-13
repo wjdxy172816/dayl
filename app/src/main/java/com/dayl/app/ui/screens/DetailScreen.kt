@@ -87,7 +87,9 @@ fun DetailScreen(
             RowDivider()
             InfoRow("已下载", task.downloadedLabel.ifBlank { "0 B" })
             RowDivider()
-            InfoRow("状态", status.label)
+            InfoRow("实时速度", task.speedLabel.ifBlank { "—" })
+            RowDivider()
+            InfoRow("剩余时间", task.etaLabel.ifBlank { "—" })
             RowDivider()
             InfoRow("保存位置", "应用下载目录")
         }

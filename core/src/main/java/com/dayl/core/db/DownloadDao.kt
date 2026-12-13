@@ -17,17 +17,20 @@ interface DownloadDao {
     @Upsert
     suspend fun upsertTask(task: TaskEntity)
 
-    @Query("UPDATE download_task SET downloadedBytes = :downloaded, totalBytes = :total, updatedAt = :ts WHERE id = :id")
-    suspend fun updateProgress(id: Long, downloaded: Long, total: Long, ts: Long)
+    @Query("UPDATE download_task SET downloadedBytes = :downloaded, totalBytes = :total, speedBps = :speed, etaSeconds = :eta, updatedAt = :ts WHERE id = :id")
+    suspend fun updateProgress(id: Long, downloaded: Long, total: Long, speed: Long, eta: Long, ts: Long)
 
-    @Query("UPDATE download_task SET status = :status, errorCode = :error, updatedAt = :ts WHERE id = :id")
+    @Query("UPDATE download_task SET status = :status, errorCode = :error, speedBps = 0, etaSeconds = 0, updatedAt = :ts WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, error: String?, ts: Long)
 
-    @Query("UPDATE download_task SET filePath = :path, totalBytes = :total, downloadedBytes = :total, status = 'COMPLETED', updatedAt = :ts WHERE id = :id")
+    @Query("UPDATE download_task SET filePath = :path, totalBytes = :total, downloadedBytes = :total, status = 'COMPLETED', speedBps = 0, etaSeconds = 0, updatedAt = :ts WHERE id = :id")
     suspend fun markCompleted(id: Long, path: String, total: Long, ts: Long)
 
     @Query("UPDATE download_task SET etag = :etag, lastModified = :lastModified, totalBytes = :total, updatedAt = :ts WHERE id = :id")
     suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long, ts: Long)
+
+    @Query("UPDATE download_task SET status = 'PAUSED', speedBps = 0 WHERE status IN ('WAITING', 'DOWNLOADING', 'VERIFYING')")
+    suspend fun markInterrupted()
 
     @Query("DELETE FROM download_task WHERE id = :id")
     suspend fun deleteTask(id: Long)

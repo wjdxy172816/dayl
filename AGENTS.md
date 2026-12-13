@@ -45,3 +45,10 @@ $env:GRADLE_USER_HOME = 'D:\gradle'
 - 提交前至少跑：`:app:assembleDebug` + `:engine-api:test`。
 - 新增依赖前先确认版本在 Maven/Google 仓库真实存在。
 - 构建产物只出现在 `D:\project\dayl\**\build` 与 `D:\gradle`，C 盘不应有新增大文件。
+## 真机联调（踩过的坑）
+
+- **不要用 `adb shell input text` 往手机输入框打字**：中文输入法（搜狗/Gboard 拼音）会把 ASCII 转成拼音。用 VIEW intent 直接发链接：
+  `adb shell am start -n com.dayl.app/.MainActivity -d "https://..."`。
+- **`adb reverse` 在部分 Windows + USB 组合下不通**，本机测试服务器还会被防火墙拦截；做真实下载验证优先用公网镜像（清华 TUNA 的 `ubuntu-releases/.../SHA256SUMS`、`.zsync` 可用；ISO 路径返回 403）。
+- 测试期间保持屏幕常亮：`adb shell svc power stayon true`，否则截图是黑的。
+- 完成下载后文件会迁到系统下载目录 `/sdcard/Download/`（同名自动加 `(1)`）。

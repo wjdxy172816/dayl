@@ -17,7 +17,9 @@ import com.dayl.app.MainActivity
 import com.dayl.app.R
 import com.dayl.core.db.SegmentEntity
 import com.dayl.core.db.TaskEntity
+import com.dayl.app.export.MediaStoreExporter
 import com.dayl.core.repo.DownloadRepository
+import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.DownloadEvent
 import com.dayl.engine.http.HttpDownloader
@@ -47,6 +49,7 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        alive = true
         val container = (application as DaylApplication).container
         repository = container.repository
         downloader = container.downloader
@@ -139,6 +142,7 @@ class DownloadService : Service() {
             val latest = segments.associate { it.index to it.downloaded }.toMutableMap()
             var lastPersist = 0L
             var lastNotify = 0L
+            val meter = SpeedMeter()
 
             downloader.download(
                 url = task.uri,
@@ -152,9 +156,14 @@ class DownloadService : Service() {
                     is DownloadEvent.Progress -> {
                         running[id] = event.downloaded to event.total
                         val now = SystemClock.elapsedRealtime()
+
+                        meter.sample(now, event.downloaded)
+                        val speed = meter.speedBps()
+                        val eta = meter.etaSeconds(event.total - event.downloaded)
+
                         if (now - lastPersist > 1000) {
                             lastPersist = now
-                            repository.updateProgress(id, event.downloaded, event.total)
+                            repository.updateProgress(id, event.downloaded, event.total, speed, eta)
                             latest.forEach { (index, downloaded) ->
                                 repository.updateSegment(id, index, downloaded)
                             }
@@ -170,7 +179,8 @@ class DownloadService : Service() {
                 }
             }
 
-            repository.markCompleted(id, file.absolutePath, probe.totalBytes)
+            val exportedPath = MediaStoreExporter.export(this@DownloadService, file) ?: file.absolutePath
+            repository.markCompleted(id, exportedPath, probe.totalBytes)
             updateNotification()
         } catch (cancel: CancellationException) {
             repository.updateStatus(id, TaskStatus.PAUSED, null)
@@ -265,11 +275,16 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        alive = false
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
+        /** 供 ViewModel 判断进程里是否还有下载服务。进程死亡后自动为 false。 */
+        @Volatile
+        var alive: Boolean = false
+
         private const val TAG = "DownloadService"
         const val CHANNEL_ID = "dayl-download"
         const val NOTIFICATION_ID = 1001

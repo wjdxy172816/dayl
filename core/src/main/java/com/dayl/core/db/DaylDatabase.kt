@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [TaskEntity::class, SegmentEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class DaylDatabase : RoomDatabase() {

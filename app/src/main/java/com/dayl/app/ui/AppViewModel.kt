@@ -25,6 +25,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .map { list -> list.map { it.toUi() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    init {
+        viewModelScope.launch {
+            if (!DownloadService.alive) repository.markInterrupted()
+        }
+    }
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
@@ -73,9 +79,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             sizeLabel = if (total > 0) formatBytes(total) else "—",
             downloadedLabel = formatBytes(downloadedBytes),
             progress = progress,
+            speedLabel = if (speedBps > 0) formatSpeed(speedBps) else "",
+            etaLabel = if (etaSeconds > 0) formatEta(etaSeconds) else "",
             status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.WAITING),
             errorLabel = errorCode
         )
+    }
+
+    private fun formatSpeed(bps: Long): String = when {
+        bps >= 1024L * 1024 -> String.format("%.1f MB/s", bps / 1024.0 / 1024)
+        bps >= 1024 -> String.format("%.1f KB/s", bps / 1024.0)
+        else -> "$bps B/s"
+    }
+
+    private fun formatEta(seconds: Long): String {
+        val h = seconds / 3600
+        val m = (seconds % 3600) / 60
+        val s = seconds % 60
+        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
     }
 
     private fun formatBytes(bytes: Long): String = when {

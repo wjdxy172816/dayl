@@ -21,4 +21,7 @@ dependencies {
     implementation(project(":engine-api"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.okhttp)
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.kotlinx.coroutines.core)
 }

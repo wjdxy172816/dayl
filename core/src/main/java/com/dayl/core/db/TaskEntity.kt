@@ -12,6 +12,8 @@ data class TaskEntity(
     val status: String,
     val totalBytes: Long = -1,
     val downloadedBytes: Long = 0,
+    val speedBps: Long = 0,
+    val etaSeconds: Long = 0,
     val etag: String? = null,
     val lastModified: String? = null,
     val filePath: String? = null,

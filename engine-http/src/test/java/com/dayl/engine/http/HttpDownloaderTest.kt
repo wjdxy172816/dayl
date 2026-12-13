@@ -1,0 +1,100 @@
+package com.dayl.engine.http
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.InetSocketAddress
+import java.nio.file.Files
+
+class HttpDownloaderTest {
+
+    private fun server(payload: ByteArray, onRange: (String) -> Unit = {}): HttpServer {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/file") { exchange ->
+            val range = exchange.requestHeaders.getFirst("Range")
+            if ("HEAD".equals(exchange.requestMethod, ignoreCase = true)) {
+                exchange.sendResponseHeaders(405, -1)
+                exchange.close()
+                return@createContext
+            }
+            if (range != null) onRange(range)
+            val start = range?.substringAfter("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0L
+            val end = range?.substringAfter('-')?.toLongOrNull() ?: (payload.size - 1L)
+            val body = payload.copyOfRange(start.toInt(), (end + 1).toInt())
+            exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${payload.size}")
+            exchange.responseHeaders.add("ETag", "\"v1\"")
+            exchange.sendResponseHeaders(206, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        return server
+    }
+
+    @Test
+    fun probeFallsBackToRangeWhenHeadUnsupported() = runBlocking {
+        val payload = ByteArray(4096) { it.toByte() }
+        val http = server(payload)
+        try {
+            val downloader = HttpDownloader()
+            val probe = downloader.probe("http://127.0.0.1:${http.address.port}/file")
+            assertEquals(4096L, probe.totalBytes)
+            assertTrue(probe.supportsRanges)
+            assertEquals("\"v1\"", probe.etag)
+        } finally {
+            http.stop(0)
+        }
+    }
+
+    @Test
+    fun downloadWritesAllBytesAndCompletes() = runBlocking {
+        val payload = ByteArray(64 * 1024) { (it % 251).toByte() }
+        val http = server(payload)
+        val file = Files.createTempFile("dayl", ".bin").toFile()
+        try {
+            val downloader = HttpDownloader()
+            val events = downloader.download(
+                url = "http://127.0.0.1:${http.address.port}/file",
+                file = file,
+                total = payload.size.toLong(),
+                etag = "\"v1\"",
+                lastModified = null,
+                segments = HttpDownloader.planSegments(payload.size.toLong())
+            ).toList()
+
+            assertEquals(payload.size.toLong(), file.length())
+            assertTrue(events.any { it is DownloadEvent.Completed })
+            assertTrue(payload.contentEquals(file.readBytes()))
+        } finally {
+            http.stop(0)
+            file.delete()
+        }
+    }
+
+    @Test
+    fun resumeRequestsRemainingRange() = runBlocking {
+        val payload = ByteArray(2048) { it.toByte() }
+        var seenRange: String? = null
+        val http = server(payload) { seenRange = it }
+        val file = Files.createTempFile("dayl-resume", ".bin").toFile()
+        try {
+            val downloader = HttpDownloader()
+            downloader.download(
+                url = "http://127.0.0.1:${http.address.port}/file",
+                file = file,
+                total = payload.size.toLong(),
+                etag = "\"v1\"",
+                lastModified = null,
+                segments = listOf(SegmentPlan(0, 0, payload.size - 1L, downloaded = 400))
+            ).toList()
+
+            assertEquals("bytes=400-2047", seenRange)
+            assertEquals(payload.size.toLong(), file.length())
+        } finally {
+            http.stop(0)
+            file.delete()
+        }
+    }
+}

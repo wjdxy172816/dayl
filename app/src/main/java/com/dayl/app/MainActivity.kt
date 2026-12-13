@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermission()
 
         viewModel = ViewModelProvider(this)[AppViewModel::class.java]
+        requestLegacyStoragePermission()
         handleIncomingLink(intent)
 
         setContent {
@@ -43,6 +44,15 @@ class MainActivity : ComponentActivity() {
         viewModel.createTask(uri)
     }
 
+    @Suppress("DEPRECATION")
+    private fun requestLegacyStoragePermission() {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_STORAGE)
+        }
+    }
+
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -53,5 +63,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val REQUEST_NOTIFICATIONS = 100
+        const val REQUEST_STORAGE = 101
     }
 }
