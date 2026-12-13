@@ -8,6 +8,7 @@ activityCompose = "1.13.0"
 lifecycle = "2.11.1"
 room = "2.8.5"
 datastore = "1.3.0"
+libtorrent4j = "2.1.0-35"
 okhttp = "5.5.1"
 
 [libraries]
@@ -26,6 +27,10 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+lt4j-core = { module = "org.libtorrent4j:libtorrent4j", version.ref = "libtorrent4j" }
+lt4j-arm64 = { module = "org.libtorrent4j:libtorrent4j-android-arm64", version.ref = "libtorrent4j" }
+lt4j-arm = { module = "org.libtorrent4j:libtorrent4j-android-arm", version.ref = "libtorrent4j" }
+lt4j-x86 = { module = "org.libtorrent4j:libtorrent4j-android-x86_64", version.ref = "libtorrent4j" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

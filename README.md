@@ -5,7 +5,7 @@ Android 本地下载工具。
 | 能力 | 引擎 | 状态 |
 |---|---|---|
 | 直链 / HTTP(S) | `:engine-http` | 已实现（M1）：分片并发、断点续传、ETag 校验、代理、速度/ETA |
-| 种子 / 磁力 | `:engine-torrent` | M2 未开始 |
+| 种子 / 磁力 | `:engine-torrent` | 已实现（M2）：磁力/种子、进度、暂停删除、导出到 Download/<种子名>/ |
 | 网页嗅探 | `:engine-sniff` | M3 未开始 |
 
 ## 已实现功能
@@ -15,7 +15,8 @@ Android 本地下载工具。
 - 设置持久化（DataStore）：同时下载任务数、仅 WiFi、后台续传、代理
 - 代理：HTTP / SOCKS5，仅作用于下载请求（WebView 走系统代理）
 - 完成后自动归档到系统下载目录 `/sdcard/Download/`
-- 支持 `VIEW` intent：浏览器「打开链接」可直接发起下载
+- 支持磁力链接与 .torrent URL；磁力无 tracker 时自动补公共 tracker
+- 支持 VIEW intent：浏览器「打开链接」可直接发起下载
 - Android 13+ 运行时申请通知权限
 
 ## 环境要求
@@ -41,6 +42,7 @@ gradlew.bat :app:assembleRelease
 :core           Room 数据库、仓库、DataStore 设置、设计系统
 :engine-api     模型、状态机、错误码、LinkDetector、SpeedMeter（纯 JVM）
 :engine-http    HTTP 分片下载（探测 / Range / 续传 / 错误分类）
+:engine-torrent BitTorrent（libtorrent4j，磁力/种子）
 ```
 
 ## 关键约定
@@ -60,4 +62,5 @@ gradlew.bat :app:assembleRelease
 | Compose BOM | 2026.12.00 |
 | Room / KSP | 2.8.5 / 2.2.10-2.0.2 |
 | OkHttp | 5.5.1 |
+| libtorrent4j | 2.1.0-35（arm64 / arm / x86_64） |
 | DataStore | 1.3.0 |

@@ -47,7 +47,9 @@ class MainActivity : ComponentActivity() {
 
     /** 支持从浏览器/其他应用用 VIEW intent 直接发起下载。 */
     private fun handleIncomingLink(intent: Intent?) {
-        val uri = intent?.data?.toString()?.takeIf { it.startsWith("http") } ?: return
+        val uri = intent?.data?.toString()?.takeIf {
+            it.startsWith("http", ignoreCase = true) || it.startsWith("magnet:", ignoreCase = true)
+        } ?: return
         viewModel.createTask(uri)
     }
 

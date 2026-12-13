@@ -25,14 +25,17 @@ import com.dayl.core.db.TaskEntity
 import com.dayl.core.repo.DownloadRepository
 import com.dayl.core.settings.AppSettings
 import com.dayl.core.settings.SettingsRepository
+import com.dayl.engine.api.DownloadType
 import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.DownloadEvent
 import com.dayl.engine.http.HttpDownloader
 import com.dayl.engine.http.HttpStatusException
 import com.dayl.engine.http.SegmentPlan
+import com.dayl.engine.torrent.BtEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
+import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
 
 class DownloadService : Service() {
@@ -52,6 +56,7 @@ class DownloadService : Service() {
 
     private lateinit var repository: DownloadRepository
     private lateinit var settingsRepository: SettingsRepository
+    private lateinit var btEngine: BtEngine
     private var semaphore = Semaphore(3)
     private var semaphoreLimit = 3
 
@@ -64,6 +69,7 @@ class DownloadService : Service() {
         val container = (application as DaylApplication).container
         repository = container.repository
         settingsRepository = container.settings
+        btEngine = container.btEngine
         createChannel()
     }
 
@@ -119,8 +125,9 @@ class DownloadService : Service() {
         jobs.remove(id)
         scope.launch {
             repository.getTask(id)?.filePath?.let { path ->
-                if (!path.startsWith("content://")) File(path).delete()
+                if (!path.startsWith("content://")) File(path).deleteRecursively()
             }
+            File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "bt/$id").deleteRecursively()
             repository.delete(id)
             updateNotification()
         }
@@ -140,6 +147,11 @@ class DownloadService : Service() {
 
         currentTaskId = id
         currentTaskName = task.name
+
+        if (task.type == DownloadType.TORRENT.name) {
+            runTorrentTask(id, task, settings)
+            return
+        }
 
         if (settings.wifiOnly && !isOnWifi()) {
             repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
@@ -237,6 +249,72 @@ class DownloadService : Service() {
     }
 
     private fun SegmentEntity.toPlan() = SegmentPlan(index, start, end, downloaded)
+
+    private suspend fun runTorrentTask(id: Long, task: TaskEntity, settings: AppSettings) {
+        if (settings.wifiOnly && !isOnWifi()) {
+            repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+            return
+        }
+
+        var download: BtEngine.Download? = null
+        try {
+            repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
+
+            val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "bt/$id")
+            dir.mkdirs()
+
+            val torrentBytes: ByteArray? = if (!task.uri.startsWith("magnet:", ignoreCase = true)) {
+                val client = HttpClients.build(settings.proxy)
+                client.newCall(Request.Builder().url(task.uri).build()).execute().use { response ->
+                    if (!response.isSuccessful) throw HttpStatusException(response.code)
+                    response.body.bytes()
+                }
+            } else {
+                null
+            }
+
+            val active = btEngine.open(task.uri, torrentBytes, dir)
+                ?: throw IllegalStateException("TORRENT_NO_META")
+            download = active
+            repository.updateMeta(id, null, null, active.totalBytes)
+
+            var lastPersist = 0L
+            var lastNotify = 0L
+            while (true) {
+                delay(500)
+                val now = SystemClock.elapsedRealtime()
+                val total = active.totalBytes
+                val done = active.doneBytes()
+                val speed = active.speedBps()
+                val eta = if (speed > 0) (total - done).coerceAtLeast(0) / speed else 0
+                running[id] = done to total
+
+                if (now - lastPersist > 1000) {
+                    lastPersist = now
+                    repository.updateProgress(id, done, total, speed, eta)
+                }
+                if (now - lastNotify > 1000) {
+                    lastNotify = now
+                    updateNotification()
+                }
+                if (active.isFinished()) break
+            }
+
+            val exported = MediaStoreExporter.exportDirectory(this@DownloadService, dir, active.name) ?: dir.absolutePath
+            repository.markCompleted(id, exported, active.totalBytes)
+            updateNotification()
+        } catch (cancel: CancellationException) {
+            download?.pause()
+            repository.updateStatus(id, TaskStatus.PAUSED, null)
+            throw cancel
+        } catch (status: HttpStatusException) {
+            Log.d(TAG, "torrent $id failed with ${status.status}")
+            repository.updateStatus(id, TaskStatus.FAILED, "HTTP_${status.status}")
+        } catch (e: Exception) {
+            Log.e(TAG, "torrent $id failed", e)
+            repository.updateStatus(id, TaskStatus.FAILED, "TORRENT_FAILED")
+        }
+    }
 
     private class DownloadFailure(val code: String) : Exception(code)
 

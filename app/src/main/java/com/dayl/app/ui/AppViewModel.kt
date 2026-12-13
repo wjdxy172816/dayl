@@ -65,10 +65,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (uri.isEmpty()) { showMessage("请先粘贴下载链接"); return false }
         val type = LinkDetector.detect(uri)
         if (type == null) { showMessage("无法识别的链接格式"); return false }
-        if (type == DownloadType.TORRENT) { showMessage("种子 / 磁力下载将在 M2 支持"); return false }
+
 
         viewModelScope.launch {
-            val name = uri.substringBefore('#').substringBefore('?').substringAfterLast('/').ifBlank { "下载任务" }
+            val name = if (uri.startsWith("magnet:", ignoreCase = true)) {
+                val hash = Regex("btih:([0-9a-zA-Z]+)").find(uri)?.groupValues?.getOrNull(1)
+                "磁力任务_" + (hash?.take(8) ?: System.currentTimeMillis().toString().takeLast(6))
+            } else {
+                uri.substringBefore('#').substringBefore('?').substringAfterLast('/').ifBlank { "下载任务" }
+            }
             val id = repository.createTask(uri, name, type)
             start(DownloadService.ACTION_START, id)
             showMessage("已加入下载队列")

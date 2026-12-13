@@ -33,6 +33,53 @@ object MediaStoreExporter {
         }
     }
 
+    /** 种子任务通常是目录（多文件），按原目录结构导出到 Download/<torrent>/ 下。 */
+    fun exportDirectory(context: Context, dir: File, rootName: String = dir.name): String? {
+        if (!dir.isDirectory) return null
+        var exported = 0
+        dir.walkTopDown().filter { it.isFile }.forEach { file ->
+            val parent = file.relativeTo(dir).parentFile?.path?.replace('\\', '/') ?: ""
+            val relativeDir = parent.removePrefix(rootName).trimStart('/')
+            if (exportFile(context, file, rootName, relativeDir) != null) exported++
+        }
+        return if (exported > 0) "${Environment.DIRECTORY_DOWNLOADS}/$rootName" else null
+    }
+
+    private fun exportFile(context: Context, source: File, rootName: String, relativeDir: String): String? {
+        val parts = listOf(Environment.DIRECTORY_DOWNLOADS, rootName, relativeDir)
+            .filter { it.isNotBlank() }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val targetDir = File(Environment.getExternalStoragePublicDirectory(parts.first()), parts.drop(1).joinToString("/"))
+            targetDir.mkdirs()
+            source.copyTo(File(targetDir, source.name), overwrite = true)
+            source.delete()
+            return targetDir.absolutePath
+        }
+
+        val mime = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(source.name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, source.name)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.RELATIVE_PATH, parts.joinToString("/"))
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        resolver.openOutputStream(uri)?.use { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        } ?: run {
+            resolver.delete(uri, null, null)
+            return null
+        }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        source.delete()
+        return uri.toString()
+    }
     private fun exportQ(context: Context, source: File, name: String, mime: String): String? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
