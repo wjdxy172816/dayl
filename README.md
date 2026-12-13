@@ -6,7 +6,7 @@ Android 本地下载工具。
 |---|---|---|
 | 直链 / HTTP(S) | `:engine-http` | 已实现（M1）：分片并发、断点续传、ETag 校验、代理、速度/ETA |
 | 种子 / 磁力 | `:engine-torrent` | 已实现（M2）：磁力/种子、进度、暂停删除、导出到 Download/<种子名>/ |
-| 网页嗅探 | `:engine-sniff` | M3 未开始 |
+| 网页嗅探 | `:engine-sniff` | 已实现（M3）：WebView 抓流、HLS 下载/AES-128、MediaMuxer 合并 |
 
 ## 已实现功能
 
@@ -16,6 +16,7 @@ Android 本地下载工具。
 - 代理：HTTP / SOCKS5，仅作用于下载请求（WebView 走系统代理）
 - 完成后自动归档到系统下载目录 `/sdcard/Download/`
 - 支持磁力链接、.torrent URL 与本地 .torrent 文件导入；磁力无 tracker 时自动补公共 tracker`n- BT 任务完成后停止做种；删除任务会同时从会话移除
+- 网页嗅探：WebView 捕获 m3u8/mp4（请求拦截 + JS hook），HLS 分片并发下载、AES-128 解密、MediaExtractor/MediaMuxer 无重编码封装为 MP4
 - 支持 VIEW intent：浏览器「打开链接」可直接发起下载
 - Android 13+ 运行时申请通知权限
 
@@ -43,6 +44,7 @@ gradlew.bat :app:assembleRelease
 :engine-api     模型、状态机、错误码、LinkDetector、SpeedMeter（纯 JVM）
 :engine-http    HTTP 分片下载（探测 / Range / 续传 / 错误分类）
 :engine-torrent BitTorrent（libtorrent4j，磁力/种子）
+:engine-sniff   HLS 解析/下载/合并（AES-128，MediaMuxer）
 ```
 
 ## 关键约定
