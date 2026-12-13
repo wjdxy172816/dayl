@@ -5,7 +5,6 @@ import com.dayl.core.db.DaylDatabase
 import com.dayl.core.repo.DownloadRepository
 import com.dayl.core.settings.SettingsRepository
 import com.dayl.engine.http.HttpDownloader
-import com.dayl.engine.torrent.BtEngine
 
 class AppContainer(context: Context) {
 
@@ -18,5 +17,5 @@ class AppContainer(context: Context) {
     /** 无代理的默认客户端；带代理的实例在服务里按设置构建。 */
     val downloader = HttpDownloader()
 
-    val btEngine = BtEngine()
+
 }

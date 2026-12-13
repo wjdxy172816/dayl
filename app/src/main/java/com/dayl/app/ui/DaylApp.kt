@@ -51,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayl.app.BuildConfig
 import com.dayl.app.R
 import com.dayl.app.ui.components.MiniButton
 import com.dayl.app.ui.model.TaskUi
@@ -144,7 +145,9 @@ fun DaylApp(viewModel: AppViewModel) {
                             onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } },
                             onNew = { route = ROUTE_NEW },
                             onImportTorrent = pickTorrent,
-                            onSniff = { route = ROUTE_SNIFF }
+                            onSniff = { route = ROUTE_SNIFF },
+                            showTorrent = BuildConfig.FEATURE_TORRENT,
+                            showSniff = BuildConfig.FEATURE_SNIFF
                         )
                         1 -> FilesScreen(tasks) { name -> toast("已打开：$name") }
                         else -> SettingsScreen(
@@ -167,6 +170,8 @@ fun DaylApp(viewModel: AppViewModel) {
                         },
                         onSniff = { route = ROUTE_SNIFF },
                         onImportTorrent = pickTorrent,
+                        showTorrent = BuildConfig.FEATURE_TORRENT,
+                        showSniff = BuildConfig.FEATURE_SNIFF,
                         onMessage = ::toast
                     )
                     ROUTE_SNIFF -> SniffScreen(

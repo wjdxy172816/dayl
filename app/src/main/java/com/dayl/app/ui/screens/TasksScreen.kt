@@ -27,7 +27,9 @@ fun TasksScreen(
     onDelete: (Long) -> Unit,
     onNew: () -> Unit,
     onImportTorrent: () -> Unit,
-    onSniff: () -> Unit
+    onSniff: () -> Unit,
+    showTorrent: Boolean = true,
+    showSniff: Boolean = true
 ) {
     val active = tasks.filter { !it.isCompleted }
     val done = tasks.filter { it.isCompleted }
@@ -44,8 +46,8 @@ fun TasksScreen(
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 EntryCard(R.drawable.ic_link, "粘贴链接", DaylPalette.Brand, DaylPalette.BrandLight) { onNew() }
-                EntryCard(R.drawable.ic_magnet, "导入种子", DaylPalette.Bt, DaylPalette.BtLight) { onImportTorrent() }
-                EntryCard(R.drawable.ic_eye, "嗅探页面", DaylPalette.Sniff, DaylPalette.SniffLight) { onSniff() }
+                if (showTorrent) EntryCard(R.drawable.ic_magnet, "导入种子", DaylPalette.Bt, DaylPalette.BtLight) { onImportTorrent() }
+                if (showSniff) EntryCard(R.drawable.ic_eye, "嗅探页面", DaylPalette.Sniff, DaylPalette.SniffLight) { onSniff() }
             }
         }
 

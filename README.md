@@ -6,7 +6,23 @@ Android 本地下载工具。
 |---|---|---|
 | 直链 / HTTP(S) | `:engine-http` | 已实现（M1）：分片并发、断点续传、ETag 校验、代理、速度/ETA |
 | 种子 / 磁力 | `:engine-torrent` | 已实现（M2）：磁力/种子、进度、暂停删除、导出到 Download/<种子名>/ |
-| 网页嗅探 | `:engine-sniff` | 已实现（M3）：WebView 抓流、HLS 下载/AES-128、MediaMuxer 合并 |
+| 网页嗅探 | `:engine-sniff` | 已实现（M3）：WebView 抓流、HLS 下载/AES-128/MediaMuxer 合并 |
+
+## 发行版本
+
+| flavor | 能力 | arm64 体积 | 依赖 |
+|---|---|---|---|
+| `full` | 直链 + BT/磁力 + 网页嗅探 | 约 30 MB | 含 libtorrent4j 与 HLS 引擎 |
+| `base` | 仅直链 | 约 14 MB | 不含任何 BT/嗅探代码与原生库 |
+
+构建：
+
+```
+gradlew :app:assembleFullDebug   # 完整包
+gradlew :app:assembleBaseDebug   # 轻量包
+```
+
+产物在 `app/build/outputs/apk/<flavor>/debug/`，按 ABI 拆分，手机装 `app-<flavor>-arm64-v8a-debug.apk`。
 
 ## 已实现功能
 

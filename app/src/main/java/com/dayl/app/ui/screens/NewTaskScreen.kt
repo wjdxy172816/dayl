@@ -45,6 +45,8 @@ fun NewTaskScreen(
     onStart: (String) -> Boolean,
     onSniff: () -> Unit,
     onImportTorrent: () -> Unit,
+    showTorrent: Boolean = true,
+    showSniff: Boolean = true,
     onMessage: (String) -> Unit
 ) {
     var link by rememberSaveable { mutableStateOf("") }

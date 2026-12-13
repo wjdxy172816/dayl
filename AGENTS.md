@@ -52,3 +52,9 @@ $env:GRADLE_USER_HOME = 'D:\gradle'
 - **`adb reverse` 在部分 Windows + USB 组合下不通**，本机测试服务器还会被防火墙拦截；做真实下载验证优先用公网镜像（清华 TUNA 的 `ubuntu-releases/.../SHA256SUMS`、`.zsync` 可用；ISO 路径返回 403）。
 - 测试期间保持屏幕常亮：`adb shell svc power stayon true`，否则截图是黑的。
 - 完成下载后文件会迁到系统下载目录 `/sdcard/Download/`（同名自动加 `(1)`）。
+## 构建与安装（2026-12 起）
+
+- 两个 flavor：`full`（直链+BT+嗅探）、`base`（仅直链，不含 libtorrent/HLS）。
+- 构建：`gradlew :app:assembleFullDebug` / `:app:assembleBaseDebug`。
+- 产物按 ABI 拆分：`app-<flavor>-<abi>-debug.apk`；真机装 `arm64-v8a`。
+- `base` 包内没有 `libtorrent4j.so`，dex 里也搜不到 `BtEngine`/`HlsDownloader`（可用作合规验证）。

@@ -27,7 +27,25 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    flavorDimensions += "edition"
+
+    productFlavors {
+        create("base") {
+            dimension = "edition"
+            buildConfigField("boolean", "FEATURE_TORRENT", "false")
+            buildConfigField("boolean", "FEATURE_SNIFF", "false")
+        }
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "FEATURE_TORRENT", "true")
+            buildConfigField("boolean", "FEATURE_SNIFF", "true")
+        }
+    }
 
     splits {
         abi {
@@ -48,8 +66,8 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":engine-api"))
     implementation(project(":engine-http"))
-    implementation(project(":engine-torrent"))
-    implementation(project(":engine-sniff"))
+    "fullImplementation"(project(":engine-torrent"))
+    "fullImplementation"(project(":engine-sniff"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
