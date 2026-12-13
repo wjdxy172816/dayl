@@ -14,7 +14,10 @@ data class TaskUi(
     val speedLabel: String = "",
     val etaLabel: String = "",
     val status: TaskStatus = TaskStatus.WAITING,
-    val errorLabel: String? = null
+    val errorLabel: String? = null,
+    val torrentFiles: List<TorrentFileUi> = emptyList(),
+    val selectedFiles: Set<Int> = emptySet()
 ) {
     val isCompleted: Boolean get() = status == TaskStatus.COMPLETED
 }
+data class TorrentFileUi(val name: String, val size: Long)

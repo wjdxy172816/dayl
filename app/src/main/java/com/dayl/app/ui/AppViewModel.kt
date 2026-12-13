@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.dayl.app.DaylApplication
 import com.dayl.app.service.DownloadService
 import com.dayl.app.ui.model.TaskUi
+import com.dayl.app.ui.model.TorrentFileUi
+import org.json.JSONArray
+import org.json.JSONObject
 import com.dayl.core.settings.AppSettings
 import com.dayl.core.settings.ProxySettings
 import com.dayl.engine.api.DownloadType
@@ -104,6 +107,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun delete(id: Long) = start(DownloadService.ACTION_DELETE, id)
 
+    fun updateSelection(id: Long, selected: Set<Int>) {
+        viewModelScope.launch {
+            repository.updateSelection(id, JSONArray(selected.sorted()).toString())
+            showMessage("文件选择已保存，继续下载后生效")
+        }
+    }
+
     /** 关闭"后台续传"时，App 退到后台立即暂停所有活跃任务。 */
     fun pauseAllActive() {
         tasks.value.filter { it.status == TaskStatus.DOWNLOADING }.forEach { pause(it.id) }
@@ -132,7 +142,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             speedLabel = if (speedBps > 0) formatSpeed(speedBps) else "",
             etaLabel = if (etaSeconds > 0) formatEta(etaSeconds) else "",
             status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.WAITING),
-            errorLabel = errorCode
+            errorLabel = errorCode,
+            torrentFiles = runCatching {
+                val array = JSONArray(filesJson)
+                (0 until array.length()).map { i ->
+                    val item = array.getJSONObject(i)
+                    TorrentFileUi(item.optString("name"), item.optLong("size"))
+                }
+            }.getOrDefault(emptyList()),
+            selectedFiles = runCatching {
+                val array = JSONArray(selectedJson)
+                (0 until array.length()).map { array.getInt(it) }.toSet()
+            }.getOrDefault(emptySet())
         )
     }
 

@@ -44,6 +44,12 @@ class DownloadRepository(private val dao: DownloadDao) {
     suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long) =
         dao.updateMeta(id, etag, lastModified, total, System.currentTimeMillis())
 
+    suspend fun updateFiles(id: Long, filesJson: String) =
+        dao.updateFiles(id, filesJson, System.currentTimeMillis())
+
+    suspend fun updateSelection(id: Long, selectedJson: String) =
+        dao.updateSelection(id, selectedJson, System.currentTimeMillis())
+
     suspend fun markInterrupted() = dao.markInterrupted()
 
     suspend fun getSegments(id: Long): List<SegmentEntity> = dao.getSegments(id)

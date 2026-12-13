@@ -2,6 +2,7 @@ package com.dayl.engine.torrent
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
@@ -51,6 +52,22 @@ class BtEngine {
         fun doneBytes(): Long = handle.status().totalWantedDone()
         fun speedBps(): Long = handle.status().downloadRate().toLong()
         fun isFinished(): Boolean = handle.status().let { it.isFinished || it.isSeeding }
+
+        fun files(): List<Pair<String, Long>> {
+            val storage = info.files()
+            return (0 until storage.numFiles()).map { storage.fileName(it) to storage.fileSize(it) }
+        }
+
+        /** selected 为空表示全选；否则未选中的文件优先级置 IGNORE。 */
+        fun applySelection(selected: Set<Int>) {
+            val count = info.files().numFiles()
+            if (count <= 0) return
+            if (selected.isEmpty()) return
+            val priorities = Array(count) { index ->
+                if (index in selected) Priority.DEFAULT else Priority.IGNORE
+            }
+            runCatching { handle.prioritizeFiles(priorities) }
+        }
 
         fun pause() = runCatching { handle.pause() }
         fun resume() = runCatching { handle.resume() }

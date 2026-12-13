@@ -29,6 +29,12 @@ interface DownloadDao {
     @Query("UPDATE download_task SET etag = :etag, lastModified = :lastModified, totalBytes = :total, updatedAt = :ts WHERE id = :id")
     suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long, ts: Long)
 
+    @Query("UPDATE download_task SET filesJson = :files, updatedAt = :ts WHERE id = :id")
+    suspend fun updateFiles(id: Long, files: String, ts: Long)
+
+    @Query("UPDATE download_task SET selectedJson = :selected, updatedAt = :ts WHERE id = :id")
+    suspend fun updateSelection(id: Long, selected: String, ts: Long)
+
     @Query("UPDATE download_task SET status = 'PAUSED', speedBps = 0 WHERE status IN ('WAITING', 'DOWNLOADING', 'VERIFYING')")
     suspend fun markInterrupted()
 

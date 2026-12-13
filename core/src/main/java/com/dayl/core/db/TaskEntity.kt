@@ -19,6 +19,8 @@ data class TaskEntity(
     val filePath: String? = null,
     val errorCode: String? = null,
     val headersJson: String = "{}",
+    val filesJson: String = "",
+    val selectedJson: String = "",
     val createdAt: Long,
     val updatedAt: Long
 )

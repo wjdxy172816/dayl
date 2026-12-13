@@ -39,7 +39,8 @@ class HlsDownloader(
         url: String,
         headers: Map<String, String>,
         dir: File,
-        onProgress: suspend (downloadedBytes: Long, totalBytes: Long) -> Unit
+        onProgress: suspend (downloadedBytes: Long, totalBytes: Long) -> Unit,
+        onPhase: suspend (phase: String) -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
         dir.mkdirs()
 
@@ -89,6 +90,8 @@ class HlsDownloader(
                 }
             }.awaitAll()
         }
+
+        onPhase("MERGING")
 
         val merged = File(dir, "merged.ts")
         merged.outputStream().use { output ->

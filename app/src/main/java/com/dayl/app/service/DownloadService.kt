@@ -49,6 +49,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import android.net.Uri
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -280,7 +281,7 @@ class DownloadService : Service() {
             var lastPersist = 0L
             var lastNotify = 0L
 
-            val file = downloader.download(task.uri, headers, dir) { downloaded, total ->
+            val file = downloader.download(task.uri, headers, dir, onProgress = { downloaded, total ->
                 val now = SystemClock.elapsedRealtime()
                 running[id] = downloaded to total
                 meter.sample(now, downloaded)
@@ -296,8 +297,11 @@ class DownloadService : Service() {
                     lastNotify = now
                     updateNotification()
                 }
-            }
+            }, onPhase = { phase ->
+                if (phase == "MERGING") repository.updateStatus(id, TaskStatus.VERIFYING, null)
+            })
 
+            repository.updateStatus(id, TaskStatus.VERIFYING, null)
             val size = file.length()
             val exported = MediaStoreExporter.export(this@DownloadService, file) ?: file.absolutePath
             repository.markCompleted(id, exported, size)
@@ -351,6 +355,20 @@ class DownloadService : Service() {
             torrents[id] = active
             repository.updateMeta(id, null, null, active.totalBytes)
 
+            val files = active.files()
+            val filesJson = JSONArray().apply {
+                files.forEach { (name, size) ->
+                    put(JSONObject().put("name", name).put("size", size))
+                }
+            }.toString()
+            repository.updateFiles(id, filesJson)
+
+            val selected = runCatching {
+                val array = JSONArray(task.selectedJson)
+                (0 until array.length()).map { array.getInt(it) }.toSet()
+            }.getOrDefault(emptySet())
+            active.applySelection(selected)
+
             var lastPersist = 0L
             var lastNotify = 0L
             while (true) {
@@ -373,6 +391,7 @@ class DownloadService : Service() {
                 if (active.isFinished()) break
             }
 
+            repository.updateStatus(id, TaskStatus.VERIFYING, null)
             val exported = MediaStoreExporter.exportDirectory(this@DownloadService, dir, active.name) ?: dir.absolutePath
             active.cancel()
             torrents.remove(id)

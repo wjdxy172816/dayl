@@ -180,7 +180,8 @@ fun DaylApp(viewModel: AppViewModel) {
                     ROUTE_DETAIL -> DetailScreen(
                         task = tasks.firstOrNull { it.id == detailId },
                         onToggle = ::toggle,
-                        onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } }
+                        onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } },
+                        onSaveSelection = { selected -> viewModel.updateSelection(detailId, selected) }
                     )
                 }
             }
