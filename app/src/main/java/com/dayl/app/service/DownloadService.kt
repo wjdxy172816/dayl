@@ -32,6 +32,8 @@ import com.dayl.engine.http.DownloadEvent
 import com.dayl.engine.http.HttpDownloader
 import com.dayl.engine.http.HttpStatusException
 import com.dayl.engine.http.SegmentPlan
+import com.dayl.engine.sniff.HlsDownloader
+import com.dayl.engine.sniff.SniffException
 import com.dayl.engine.torrent.BtEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +49,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import android.net.Uri
 import okhttp3.Request
+import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 class DownloadService : Service() {
@@ -155,6 +158,10 @@ class DownloadService : Service() {
             runTorrentTask(id, task, settings)
             return
         }
+        if (task.type == DownloadType.SNIFF.name) {
+            runSniffTask(id, task, settings)
+            return
+        }
 
         if (settings.wifiOnly && !isOnWifi()) {
             repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
@@ -252,6 +259,63 @@ class DownloadService : Service() {
     }
 
     private fun SegmentEntity.toPlan() = SegmentPlan(index, start, end, downloaded)
+
+    private suspend fun runSniffTask(id: Long, task: TaskEntity, settings: AppSettings) {
+        if (settings.wifiOnly && !isOnWifi()) {
+            repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+            return
+        }
+
+        try {
+            repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
+
+            val headers: Map<String, String> = runCatching {
+                val json = JSONObject(task.headersJson)
+                buildMap { json.keys().forEach { key -> put(key, json.optString(key)) } }
+            }.getOrDefault(emptyMap())
+
+            val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "sniff/$id")
+            val downloader = HlsDownloader(HttpClients.build(settings.proxy))
+            val meter = SpeedMeter()
+            var lastPersist = 0L
+            var lastNotify = 0L
+
+            val file = downloader.download(task.uri, headers, dir) { downloaded, total ->
+                val now = SystemClock.elapsedRealtime()
+                running[id] = downloaded to total
+                meter.sample(now, downloaded)
+                if (now - lastPersist > 1000) {
+                    lastPersist = now
+                    repository.updateProgress(
+                        id, downloaded, total,
+                        meter.speedBps(),
+                        meter.etaSeconds(total - downloaded)
+                    )
+                }
+                if (now - lastNotify > 1000) {
+                    lastNotify = now
+                    updateNotification()
+                }
+            }
+
+            val size = file.length()
+            val exported = MediaStoreExporter.export(this@DownloadService, file) ?: file.absolutePath
+            repository.markCompleted(id, exported, size)
+            updateNotification()
+        } catch (cancel: CancellationException) {
+            repository.updateStatus(id, TaskStatus.PAUSED, null)
+            throw cancel
+        } catch (e: SniffException) {
+            Log.d(TAG, "sniff $id failed with ${e.code}")
+            repository.updateStatus(id, TaskStatus.FAILED, e.code)
+        } catch (e: java.io.IOException) {
+            Log.d(TAG, "sniff $id network failure: ${e.message}")
+            repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
+        } catch (e: Exception) {
+            Log.e(TAG, "sniff $id failed", e)
+            repository.updateStatus(id, TaskStatus.FAILED, "INTERNAL")
+        }
+    }
 
     private suspend fun runTorrentTask(id: Long, task: TaskEntity, settings: AppSettings) {
         if (settings.wifiOnly && !isOnWifi()) {

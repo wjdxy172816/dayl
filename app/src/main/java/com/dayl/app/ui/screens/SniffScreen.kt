@@ -1,5 +1,12 @@
 package com.dayl.app.ui.screens
 
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,109 +23,210 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.dayl.app.R
 import com.dayl.core.ui.theme.DaylPalette
+import org.json.JSONObject
 
+data class CapturedStream(val url: String, val headers: Map<String, String>)
+
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun SniffScreen(onDownload: () -> Unit) {
-    Column(
-        Modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(DaylPalette.Card)
-                .border(1.dp, DaylPalette.Line, RoundedCornerShape(13.dp))
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFFF7F9FC))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(painterResource(R.drawable.ic_shield), contentDescription = null, modifier = Modifier.size(14.dp), tint = DaylPalette.Sub)
-                Text(
-                    "https://example-course.com/lesson/03",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 11.5.sp,
-                    color = DaylPalette.Sub,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+fun SniffScreen(
+    onDownload: (url: String, headersJson: String) -> Unit,
+    onMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var address by remember { mutableStateOf("https://test-streams.mux.dev/") }
+    var input by remember { mutableStateOf(address) }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    val captured = remember { mutableStateListOf<CapturedStream>() }
 
-            Row(Modifier.padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("嗅探到 2 个视频", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = DaylPalette.Ink)
-                Text("  示例数据 · M3 接入", fontSize = 11.sp, color = DaylPalette.Sub)
-            }
+    fun capture(url: String, headers: Map<String, String> = emptyMap()) {
+        if (!isMediaUrl(url)) return
+        if (captured.any { it.url == url }) return
+        captured.add(0, CapturedStream(url, headers))
+    }
 
-            VideoItem("数据结构 · 第03讲.mp4", "1080P · 486 MB · m3u8", onDownload)
-            VideoItem("算法导论 · 公开课.flv", "720P · 212 MB · m3u8", onDownload)
-        }
-
-        Spacer(Modifier.height(14.dp))
+    Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(11.dp))
-                .background(DaylPalette.BrandLight)
-                .border(1.dp, Color(0xFFCFE0F4), RoundedCornerShape(11.dp))
-                .padding(horizontal = 13.dp, vertical = 11.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(painterResource(R.drawable.ic_info), contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF2A4365))
-            Text(
-                "仅处理您有合法访问权限的点播内容。加密流、直播流与付费内容不支持。嗅探引擎将在 M3 接入。",
-                fontSize = 11.5.sp,
-                color = Color(0xFF2A4365),
-                lineHeight = 19.sp
-            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DaylPalette.Card)
+                    .border(1.dp, DaylPalette.Line, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                if (input.isEmpty()) {
+                    Text("输入网页地址…", fontSize = 12.5.sp, color = DaylPalette.Mute)
+                }
+                BasicTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 12.5.sp, color = DaylPalette.Ink),
+                    cursorBrush = SolidColor(DaylPalette.Brand),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DaylPalette.Brand)
+                    .clickable {
+                        val target = input.trim()
+                        if (target.isBlank()) {
+                            onMessage("请输入网址")
+                        } else {
+                            address = target
+                            webView?.loadUrl(address)
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text("打开", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    addJavascriptInterface(object {
+                        @JavascriptInterface
+                        fun capture(url: String) {
+                            post { capture(url) }
+                        }
+                    }, "daylBridge")
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): WebResourceResponse? {
+                            val url = request?.url?.toString() ?: return null
+                            if (isMediaUrl(url)) {
+                                val headers = request.requestHeaders ?: emptyMap()
+                                view?.post { capture(url, headers) }
+                            }
+                            return null
+                        }
+
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            super.onPageStarted(view, url, favicon)
+                            if (url != null) {
+                                address = url
+                                input = url
+                            }
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            view?.evaluateJavascript(HOOK_JS, null)
+                        }
+                    }
+                    loadUrl(address)
+                }.also { webView = it }
+            },
+            update = { },
+            modifier = Modifier.weight(1f)
+        )
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(DaylPalette.Card)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("已捕获 ${captured.size} 个媒体流", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                Spacer(Modifier.weight(1f))
+                Text("仅点播 · 有权内容", fontSize = 11.sp, color = DaylPalette.Sub)
+            }
+            if (captured.isEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("在页面里播放视频，这里会出现可下载的媒体地址", fontSize = 11.5.sp, color = DaylPalette.Sub)
+            } else {
+                Column(
+                    Modifier
+                        .height(150.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    captured.forEach { stream ->
+                        CapturedRow(stream) {
+                            onDownload(stream.url, toHeadersJson(stream.headers))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webView?.apply {
+                stopLoading()
+                destroy()
+            }
+            webView = null
         }
     }
 }
 
 @Composable
-private fun VideoItem(name: String, meta: String, onDownload: () -> Unit) {
+private fun CapturedRow(stream: CapturedStream, onDownload: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            Modifier
-                .width(62.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF2C7A7B), Color(0xFF1A202C)))),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(meta, fontSize = 11.sp, color = DaylPalette.Sub)
-        }
+        Icon(
+            painterResource(R.drawable.ic_play),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = DaylPalette.Sniff
+        )
+        Text(
+            stream.url,
+            modifier = Modifier.weight(1f),
+            fontSize = 11.5.sp,
+            color = DaylPalette.Ink2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         Box(
             Modifier
                 .clip(RoundedCornerShape(8.dp))
@@ -129,3 +238,37 @@ private fun VideoItem(name: String, meta: String, onDownload: () -> Unit) {
         }
     }
 }
+
+private fun isMediaUrl(url: String): Boolean {
+    val path = url.substringBefore('?').substringBefore('#').lowercase()
+    return path.contains(".m3u8") || path.contains(".mpd") || path.contains(".mp4")
+}
+
+private fun toHeadersJson(headers: Map<String, String>): String {
+    val json = JSONObject()
+    listOf("Referer", "User-Agent", "Cookie", "Origin").forEach { key ->
+        headers.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.let {
+            json.put(it.key, it.value)
+        }
+    }
+    return json.toString()
+}
+
+private const val HOOK_JS = """
+(function(){
+  if (window.__daylHooked) return;
+  window.__daylHooked = true;
+  try {
+    const origFetch = window.fetch;
+    window.fetch = function(...args){
+      try { if (args[0]) window.daylBridge.capture(String(args[0])); } catch(e) {}
+      return origFetch.apply(this, args);
+    };
+    const origOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url){
+      try { if (url) window.daylBridge.capture(String(url)); } catch(e) {}
+      return origOpen.apply(this, arguments);
+    };
+  } catch(e) {}
+})();
+"""

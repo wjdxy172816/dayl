@@ -1,0 +1,190 @@
+package com.dayl.engine.sniff
+
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * HLS 下载与合并：
+ * 1. 拉取 m3u8（master 时挑最高码率）；
+ * 2. 并发下载分片，可选 AES-128 解密；
+ * 3. 顺序拼接为 TS；
+ * 4. MediaExtractor + MediaMuxer 无重编码封装为 MP4（不依赖 ffmpeg）。
+ *
+ * 明确不支持：DRM（SAMPLE-AES / Widevine / FairPlay）、直播、fMP4（EXT-X-MAP）。
+ */
+class HlsDownloader(
+    private val client: OkHttpClient,
+    private val maxConcurrentSegments: Int = 4
+) {
+
+    suspend fun download(
+        url: String,
+        headers: Map<String, String>,
+        dir: File,
+        onProgress: suspend (downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): File = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+
+        var playlistText = fetchText(url, headers)
+        var mediaUrl = url
+
+        if (M3u8Parser.isMaster(playlistText)) {
+            val variants = M3u8Parser.parseMaster(playlistText, url)
+                .sortedByDescending { it.bandwidth }
+            val best = variants.firstOrNull() ?: throw SniffException("M3U8_EMPTY")
+            mediaUrl = best.url
+            playlistText = fetchText(mediaUrl, headers)
+        }
+
+        val playlist = M3u8Parser.parseMedia(playlistText, mediaUrl)
+        when {
+            playlist.isDrm -> throw SniffException("M3U8_DRM")
+            playlist.isLive -> throw SniffException("M3U8_LIVE")
+            playlist.hasMap -> throw SniffException("M3U8_FMP4")
+            playlist.segments.isEmpty() -> throw SniffException("M3U8_EMPTY")
+        }
+
+        val keyBytes = playlist.key?.let { downloadKey(it.uri, headers) }
+        val total = playlist.segments.size
+        val downloadedBytes = java.util.concurrent.atomic.AtomicLong(0)
+        var done = 0
+        val semaphore = Semaphore(maxConcurrentSegments)
+
+        val parts = coroutineScope {
+            playlist.segments.map { segment ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val bytes = fetchBytes(segment.url, headers)
+                        val decrypted = if (keyBytes != null && playlist.key != null) {
+                            decrypt(bytes, keyBytes, playlist.key.ivHex, segment.sequence)
+                        } else {
+                            bytes
+                        }
+                        val file = File(dir, "seg_${segment.sequence}.ts")
+                        file.writeBytes(decrypted)
+                        done += 1
+                        val bytesSoFar = downloadedBytes.addAndGet(decrypted.size.toLong())
+                        val estimatedTotal = if (done > 0) bytesSoFar / done * total else 0L
+                        onProgress(bytesSoFar, estimatedTotal)
+                        file
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val merged = File(dir, "merged.ts")
+        merged.outputStream().use { output ->
+            parts.forEach { part -> part.inputStream().use { it.copyTo(output) } }
+        }
+
+        val output = File(dir, "${safeName(url)}.mp4")
+        muxTs(merged, output)
+        parts.forEach { it.delete() }
+        merged.delete()
+        output
+    }
+
+    private fun fetchText(url: String, headers: Map<String, String>): String {
+        val request = Request.Builder().url(url).apply {
+            headers.forEach { (k, v) -> header(k, v) }
+        }.build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw SniffException("HTTP_${response.code}")
+            return response.body?.string() ?: throw SniffException("M3U8_EMPTY")
+        }
+    }
+
+    private fun fetchBytes(url: String, headers: Map<String, String>): ByteArray {
+        val request = Request.Builder().url(url).apply {
+            headers.forEach { (k, v) -> header(k, v) }
+        }.build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw SniffException("HTTP_${response.code}")
+            return response.body?.bytes() ?: throw IOException("empty body")
+        }
+    }
+
+    private fun downloadKey(url: String, headers: Map<String, String>): ByteArray {
+        if (url.isBlank()) throw SniffException("M3U8_KEY_MISSING")
+        return fetchBytes(url, headers)
+    }
+
+    private fun decrypt(data: ByteArray, key: ByteArray, ivHex: String?, sequence: Int): ByteArray {
+        val iv = if (ivHex != null && ivHex.length == 32) {
+            ByteArray(16) { ivHex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        } else {
+            ByteBuffer.allocate(16).putLong(0L).putLong(sequence.toLong()).array()
+        }
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+        return cipher.doFinal(data)
+    }
+
+    private fun muxTs(input: File, output: File) {
+        val extractor = MediaExtractor()
+        val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            extractor.setDataSource(input.absolutePath)
+            val trackMap = IntArray(extractor.trackCount) { -1 }
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                    trackMap[i] = muxer.addTrack(format)
+                }
+            }
+            if (trackMap.all { it < 0 }) throw SniffException("MUX_NO_TRACK")
+
+            muxer.start()
+            val buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024)
+            val info = MediaCodec.BufferInfo()
+            for (i in 0 until extractor.trackCount) {
+                if (trackMap[i] < 0) continue
+                extractor.selectTrack(i)
+                extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                while (true) {
+                    buffer.clear()
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) break
+                    info.set(0, size, extractor.sampleTime, extractor.sampleFlags)
+                    muxer.writeSampleData(trackMap[i], buffer, info)
+                    extractor.advance()
+                }
+                extractor.unselectTrack(i)
+            }
+        } catch (e: SniffException) {
+            throw e
+        } catch (e: Exception) {
+            throw SniffException("MUX_FAILED", e.message)
+        } finally {
+            runCatching { muxer.stop() }
+            runCatching { muxer.release() }
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun safeName(url: String): String {
+        val base = url.substringBefore('?').substringAfterLast('/').ifBlank { "video" }
+        val hash = MessageDigest.getInstance("MD5").digest(url.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(6)
+        return "${base.substringBeforeLast('.')}_$hash"
+    }
+}

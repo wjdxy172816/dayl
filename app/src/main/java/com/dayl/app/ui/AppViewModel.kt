@@ -81,6 +81,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun createSniffTask(url: String, headersJson: String) {
+        viewModelScope.launch {
+            val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "视频任务" }
+            val id = repository.createTask(url, name, DownloadType.SNIFF, headersJson)
+            start(DownloadService.ACTION_START, id)
+            showMessage("已加入视频下载队列")
+        }
+    }
+
     fun createTorrentTask(filePath: String, displayName: String) {
         viewModelScope.launch {
             val id = repository.createTask("file://$filePath", displayName, DownloadType.TORRENT)

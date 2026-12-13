@@ -14,7 +14,7 @@ class DownloadRepository(private val dao: DownloadDao) {
 
     suspend fun getTask(id: Long): TaskEntity? = dao.getTask(id)
 
-    suspend fun createTask(uri: String, name: String, type: DownloadType): Long {
+    suspend fun createTask(uri: String, name: String, type: DownloadType, headersJson: String = "{}"): Long {
         val id = stableId(uri)
         val now = System.currentTimeMillis()
         dao.upsertTask(
@@ -24,6 +24,7 @@ class DownloadRepository(private val dao: DownloadDao) {
                 name = name,
                 type = type.name,
                 status = TaskStatus.WAITING.name,
+                headersJson = headersJson,
                 createdAt = now,
                 updatedAt = now
             )

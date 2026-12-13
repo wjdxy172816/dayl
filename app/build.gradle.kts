@@ -40,6 +40,7 @@ dependencies {
     implementation(project(":engine-api"))
     implementation(project(":engine-http"))
     implementation(project(":engine-torrent"))
+    implementation(project(":engine-sniff"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

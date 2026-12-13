@@ -18,6 +18,7 @@ data class TaskEntity(
     val lastModified: String? = null,
     val filePath: String? = null,
     val errorCode: String? = null,
+    val headersJson: String = "{}",
     val createdAt: Long,
     val updatedAt: Long
 )

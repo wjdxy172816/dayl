@@ -169,7 +169,14 @@ fun DaylApp(viewModel: AppViewModel) {
                         onImportTorrent = pickTorrent,
                         onMessage = ::toast
                     )
-                    ROUTE_SNIFF -> SniffScreen(onDownload = { toast("嗅探引擎将在 M3 接入") })
+                    ROUTE_SNIFF -> SniffScreen(
+                        onDownload = { url, headers ->
+                            viewModel.createSniffTask(url, headers)
+                            route = ROUTE_HOME
+                            tab = 0
+                        },
+                        onMessage = ::toast
+                    )
                     ROUTE_DETAIL -> DetailScreen(
                         task = tasks.firstOrNull { it.id == detailId },
                         onToggle = ::toggle,
