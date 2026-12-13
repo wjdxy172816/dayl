@@ -1,0 +1,87 @@
+package com.dayl.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.dayl.app.DaylApplication
+import com.dayl.app.service.DownloadService
+import com.dayl.app.ui.model.TaskUi
+import com.dayl.engine.api.DownloadType
+import com.dayl.engine.api.LinkDetector
+import com.dayl.engine.api.TaskStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val container = (application as DaylApplication).container
+    private val repository = container.repository
+
+    val tasks: StateFlow<List<TaskUi>> = repository.observeTasks()
+        .map { list -> list.map { it.toUi() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
+
+    fun showMessage(text: String) { _message.value = text }
+    fun clearMessage() { _message.value = null }
+
+    fun createTask(raw: String): Boolean {
+        val uri = raw.trim()
+        if (uri.isEmpty()) { showMessage("请先粘贴下载链接"); return false }
+        val type = LinkDetector.detect(uri)
+        if (type == null) { showMessage("无法识别的链接格式"); return false }
+        if (type == DownloadType.TORRENT) { showMessage("种子 / 磁力下载将在 M2 支持"); return false }
+
+        viewModelScope.launch {
+            val name = uri.substringBefore('#').substringBefore('?').substringAfterLast('/').ifBlank { "下载任务" }
+            val id = repository.createTask(uri, name, type)
+            start(DownloadService.ACTION_START, id)
+            showMessage("已加入下载队列")
+        }
+        return true
+    }
+
+    fun pause(id: Long) = start(DownloadService.ACTION_PAUSE, id)
+
+    fun resume(id: Long) = start(DownloadService.ACTION_RESUME, id)
+
+    fun delete(id: Long) = start(DownloadService.ACTION_DELETE, id)
+
+    private fun start(action: String, id: Long) {
+        val context = getApplication<Application>()
+        val intent = DownloadService.intent(context, action, id)
+        if (action == DownloadService.ACTION_START || action == DownloadService.ACTION_RESUME) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
+
+    private fun com.dayl.core.db.TaskEntity.toUi(): TaskUi {
+        val total = totalBytes
+        val progress = if (total > 0) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
+        return TaskUi(
+            id = id,
+            type = runCatching { DownloadType.valueOf(type) }.getOrDefault(DownloadType.HTTP),
+            name = name,
+            sizeLabel = if (total > 0) formatBytes(total) else "—",
+            downloadedLabel = formatBytes(downloadedBytes),
+            progress = progress,
+            status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.WAITING),
+            errorLabel = errorCode
+        )
+    }
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024 * 1024 -> String.format("%.1f GB", bytes / 1024.0 / 1024 / 1024)
+        bytes >= 1024L * 1024 -> String.format("%.1f MB", bytes / 1024.0 / 1024)
+        bytes >= 1024 -> String.format("%.1f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+}

@@ -1,16 +1,15 @@
 package com.dayl.app
 
-import com.dayl.engine.api.EngineRegistry
-import com.dayl.engine.http.HttpDownloadEngine
+import android.content.Context
+import com.dayl.core.db.DaylDatabase
+import com.dayl.core.repo.DownloadRepository
+import com.dayl.engine.http.HttpDownloader
 
-/**
- * 依赖装配点。M1 接入数据库、设置存储、调度器时在这里扩展。
- */
-class AppContainer {
+class AppContainer(context: Context) {
 
-    val engines: EngineRegistry = EngineRegistry(
-        listOf(
-            HttpDownloadEngine()
-        )
-    )
+    private val database = DaylDatabase.build(context.applicationContext)
+
+    val repository = DownloadRepository(database.downloadDao())
+
+    val downloader = HttpDownloader()
 }

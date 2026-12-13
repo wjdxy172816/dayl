@@ -28,9 +28,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,91 +48,108 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayl.app.R
 import com.dayl.app.ui.components.MiniButton
-import com.dayl.app.ui.components.ProgressBar
+import com.dayl.app.ui.model.TaskUi
 import com.dayl.app.ui.screens.DetailScreen
 import com.dayl.app.ui.screens.FilesScreen
 import com.dayl.app.ui.screens.NewTaskScreen
 import com.dayl.app.ui.screens.SettingsScreen
 import com.dayl.app.ui.screens.SniffScreen
 import com.dayl.app.ui.screens.TasksScreen
-import com.dayl.app.ui.state.AppState
-import com.dayl.app.ui.state.Scene
-import com.dayl.app.ui.state.Screen
-import com.dayl.app.ui.state.Tab
 import com.dayl.core.ui.theme.DaylPalette
-import com.dayl.engine.api.DownloadType
 import com.dayl.engine.api.TaskStatus
 import kotlinx.coroutines.delay
-import kotlin.random.Random
+
+private const val ROUTE_HOME = "home"
+private const val ROUTE_NEW = "new"
+private const val ROUTE_SNIFF = "sniff"
+private const val ROUTE_DETAIL = "detail"
 
 @Composable
-fun DaylApp() {
-    val state = remember { AppState() }
+fun DaylApp(viewModel: AppViewModel) {
+    val tasks by viewModel.tasks.collectAsState()
+    val message by viewModel.message.collectAsState()
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1800)
-            if (state.scene == Scene.DEFAULT || state.scene == Scene.WEAK_NET || state.scene == Scene.RESTORE) {
-                state.tasks = state.tasks.map { task ->
-                    when (task.status) {
-                        TaskStatus.DOWNLOADING -> {
-                            val next = (task.progress + Random.nextInt(1, 4)).coerceAtMost(100)
-                            if (next >= 100) {
-                                task.copy(progress = 100, status = TaskStatus.VERIFYING, speedLabel = "", etaLabel = "校验中")
-                            } else {
-                                task.copy(
-                                    progress = next,
-                                    speedLabel = String.format("%.1f MB/s", 8 + Random.nextDouble() * 8),
-                                    etaLabel = etaLabel(100 - next)
-                                )
-                            }
-                        }
-                        TaskStatus.VERIFYING ->
-                            if (Random.nextBoolean()) task.copy(status = TaskStatus.COMPLETED, progress = 100, etaLabel = "") else task
-                        else -> task
-                    }
-                }
-            }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
+    var detailId by rememberSaveable { mutableLongStateOf(0L) }
+    var pendingDelete by remember { mutableStateOf<TaskUi?>(null) }
+    var wifiOnly by rememberSaveable { mutableStateOf(true) }
+    var backgroundResume by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(2200)
+            viewModel.clearMessage()
         }
     }
 
-    LaunchedEffect(state.toast) {
-        val current = state.toast ?: return@LaunchedEffect
-        delay(2200)
-        if (state.toast == current) state.toast = null
-    }
+    BackHandler(enabled = route != ROUTE_HOME) { route = ROUTE_HOME }
 
-    BackHandler(enabled = state.screen !is Screen.Home) {
-        state.screen = Screen.Home
+    fun toast(text: String) = viewModel.showMessage(text)
+
+    fun toggle(id: Long) {
+        val task = tasks.firstOrNull { it.id == id } ?: return
+        if (task.status == TaskStatus.DOWNLOADING) viewModel.pause(id) else viewModel.resume(id)
     }
 
     Box(Modifier.fillMaxSize().background(DaylPalette.Bg)) {
         Column(Modifier.fillMaxSize()) {
-            DaylTopBar(state)
+            DaylTopBar(
+                route = route,
+                onBack = { route = ROUTE_HOME },
+                onCompliance = { toast("合规提示：仅下载您有权获取的内容") }
+            )
+
             Box(Modifier.weight(1f)) {
-                when (val screen = state.screen) {
-                    Screen.Home -> when (state.tab) {
-                        Tab.TASKS -> TasksScreen(
-                            state = state,
-                            onOpenTask = { state.screen = Screen.Detail(it) },
-                            onGoNew = { state.screen = Screen.NewTask },
-                            onGoSniff = { state.screen = Screen.Sniff }
+                when (route) {
+                    ROUTE_HOME -> when (tab) {
+                        0 -> TasksScreen(
+                            tasks = tasks,
+                            onOpenTask = { detailId = it; route = ROUTE_DETAIL },
+                            onToggle = ::toggle,
+                            onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } },
+                            onNew = { route = ROUTE_NEW },
+                            onImportTorrent = { toast("种子导入将在 M2 支持") },
+                            onSniff = { route = ROUTE_SNIFF }
                         )
-                        Tab.FILES -> FilesScreen(state)
-                        Tab.SETTINGS -> SettingsScreen(state)
+                        1 -> FilesScreen(tasks) { name -> toast("已打开：$name") }
+                        else -> SettingsScreen(
+                            wifiOnly = wifiOnly,
+                            backgroundResume = backgroundResume,
+                            onWifiChange = { wifiOnly = it },
+                            onResumeChange = { backgroundResume = it },
+                            onMessage = ::toast
+                        )
                     }
-                    Screen.NewTask -> NewTaskScreen(state)
-                    Screen.Sniff -> SniffScreen(state)
-                    is Screen.Detail -> DetailScreen(state, screen.taskId)
+                    ROUTE_NEW -> NewTaskScreen(
+                        onStart = { link ->
+                            val ok = viewModel.createTask(link)
+                            if (ok) {
+                                route = ROUTE_HOME
+                                tab = 0
+                            }
+                            ok
+                        },
+                        onSniff = { route = ROUTE_SNIFF },
+                        onImportTorrent = { toast("种子导入将在 M2 支持") },
+                        onMessage = ::toast
+                    )
+                    ROUTE_SNIFF -> SniffScreen(onDownload = { toast("嗅探引擎将在 M3 接入") })
+                    ROUTE_DETAIL -> DetailScreen(
+                        task = tasks.firstOrNull { it.id == detailId },
+                        onToggle = ::toggle,
+                        onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } }
+                    )
                 }
             }
-            if (state.screen is Screen.Home) {
-                DaylTabBar(state)
+
+            if (route == ROUTE_HOME) {
+                DaylTabBar(tab) { tab = it }
             }
         }
 
         AnimatedVisibility(
-            visible = state.toast != null,
+            visible = message != null,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp)
@@ -139,40 +160,34 @@ fun DaylApp() {
                     .background(Color(0xF01A202C))
                     .padding(horizontal = 18.dp, vertical = 11.dp)
             ) {
-                Text(state.toast.orEmpty(), fontSize = 12.5.sp, color = Color.White)
+                Text(message.orEmpty(), fontSize = 12.5.sp, color = Color.White)
             }
         }
 
-        state.pendingDelete?.let { task ->
-            Scrim { state.pendingDelete = null }
+        pendingDelete?.let { task ->
+            Scrim { pendingDelete = null }
             DeleteSheet(
                 name = task.name,
-                onCancel = { state.pendingDelete = null },
-                onConfirm = { state.deleteTask(task.id); state.showToast("任务已删除") }
+                onCancel = { pendingDelete = null },
+                onConfirm = {
+                    viewModel.delete(task.id)
+                    pendingDelete = null
+                    toast("任务已删除")
+                }
             )
         }
-
-        if (state.showBtSheet) {
-            Scrim { state.showBtSheet = false }
-            BtEngineSheet(state, onClose = { state.showBtSheet = false })
-        }
     }
-}
-
-private fun etaLabel(remainingPercent: Int): String {
-    val secs = (remainingPercent * 1.5).toInt()
-    return "%02d:%02d".format(secs / 60, secs % 60)
 }
 
 @Composable
-private fun DaylTopBar(state: AppState) {
-    val isSub = state.screen !is Screen.Home
-    val title = when (state.screen) {
-        Screen.NewTask -> "新建下载任务"
-        Screen.Sniff -> "页面嗅探"
-        is Screen.Detail -> "任务详情"
-        Screen.Home -> "极速Download"
+private fun DaylTopBar(route: String, onBack: () -> Unit, onCompliance: () -> Unit) {
+    val title = when (route) {
+        ROUTE_NEW -> "新建下载任务"
+        ROUTE_SNIFF -> "页面嗅探"
+        ROUTE_DETAIL -> "任务详情"
+        else -> "极速Download"
     }
+    val isSub = route != ROUTE_HOME
 
     Column(
         Modifier
@@ -189,7 +204,7 @@ private fun DaylTopBar(state: AppState) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (isSub) {
-                IconButton(R.drawable.ic_back) { state.screen = Screen.Home }
+                IconButton(R.drawable.ic_back, onBack)
             } else {
                 Box(
                     Modifier
@@ -203,7 +218,7 @@ private fun DaylTopBar(state: AppState) {
             }
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = DaylPalette.Ink)
             Spacer(Modifier.weight(1f))
-            IconButton(R.drawable.ic_shield) { state.showToast("合规提示：仅下载您有权获取的内容") }
+            IconButton(R.drawable.ic_shield, onCompliance)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(DaylPalette.Line2))
     }
@@ -223,7 +238,10 @@ private fun IconButton(iconRes: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DaylTabBar(state: AppState) {
+private fun DaylTabBar(selected: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf("任务", "我的文件", "设置")
+    val icons = listOf(R.drawable.ic_down, R.drawable.ic_folder, R.drawable.ic_set)
+
     Column(Modifier.fillMaxWidth().background(DaylPalette.Card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DaylPalette.Line))
         Row(
@@ -233,34 +251,26 @@ private fun DaylTabBar(state: AppState) {
                 .height(64.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Tab.entries.forEach { tab ->
-                val selected = state.tab == tab
-                val icon = when (tab) {
-                    Tab.TASKS -> R.drawable.ic_down
-                    Tab.FILES -> R.drawable.ic_folder
-                    Tab.SETTINGS -> R.drawable.ic_set
-                }
+            labels.forEachIndexed { index, label ->
+                val active = selected == index
                 Column(
                     Modifier
                         .weight(1f)
-                        .clickable {
-                            state.tab = tab
-                            state.screen = Screen.Home
-                        },
+                        .clickable { onSelect(index) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
-                        painterResource(icon),
+                        painterResource(icons[index]),
                         contentDescription = null,
                         modifier = Modifier.size(22.dp),
-                        tint = if (selected) DaylPalette.Brand else DaylPalette.Mute
+                        tint = if (active) DaylPalette.Brand else DaylPalette.Mute
                     )
                     Text(
-                        tab.label,
+                        label,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (selected) DaylPalette.Brand else DaylPalette.Mute
+                        color = if (active) DaylPalette.Brand else DaylPalette.Mute
                     )
                 }
             }
@@ -317,81 +327,6 @@ private fun RowScope.DangerConfirmButton(text: String, onClick: () -> Unit) {
             .height(44.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(DaylPalette.Red)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
-
-@Composable
-private fun BoxScope.BtEngineSheet(state: AppState, onClose: () -> Unit) {
-    var running by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) { state.btProgress = 0 }
-
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
-        while (state.btProgress < 100) {
-            delay(120)
-            state.btProgress = (state.btProgress + 9).coerceAtMost(100)
-        }
-        state.btReady = true
-        delay(450)
-        onClose()
-        state.addTask(DownloadType.TORRENT, "种子任务_${Random.nextInt(100, 999)}.zip", "1.4 GB")
-        state.showToast("BT 引擎就绪，已开始下载")
-    }
-
-    Column(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .background(DaylPalette.Card)
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(horizontal = 18.dp, vertical = 20.dp)
-    ) {
-        Text("首次使用 BT / 磁力", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = DaylPalette.Ink)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "BT 引擎作为扩展模块单独分发（约 12 MB）。首包保持纯下载管理器，降低审核风险。下载后即可解析种子与 magnet 链接。",
-            fontSize = 12.8.sp,
-            color = DaylPalette.Sub,
-            lineHeight = 21.sp
-        )
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (state.btProgress < 100) "正在下载 BT 引擎模块…" else "引擎安装完成",
-                fontSize = 11.5.sp,
-                color = DaylPalette.Sub,
-                modifier = Modifier.weight(1f)
-            )
-            Text("${state.btProgress}%", fontSize = 11.5.sp, color = DaylPalette.Sub)
-        }
-        Spacer(Modifier.height(8.dp))
-        ProgressBar(state.btProgress, DaylPalette.Bt)
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniButton("稍后再说", onClick = onClose)
-            if (!running) {
-                PrimarySheetButton("下载并继续") { running = true }
-            } else {
-                MiniButton("下载中…", enabled = false) {}
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.PrimarySheetButton(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .weight(1f)
-            .height(44.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(DaylPalette.Brand)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

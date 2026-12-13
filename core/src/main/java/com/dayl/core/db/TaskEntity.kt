@@ -1,0 +1,21 @@
+package com.dayl.core.db
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "download_task")
+data class TaskEntity(
+    @PrimaryKey val id: Long,
+    val uri: String,
+    val name: String,
+    val type: String,
+    val status: String,
+    val totalBytes: Long = -1,
+    val downloadedBytes: Long = 0,
+    val etag: String? = null,
+    val lastModified: String? = null,
+    val filePath: String? = null,
+    val errorCode: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long
+)

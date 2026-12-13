@@ -20,4 +20,5 @@ android {
 dependencies {
     implementation(project(":engine-api"))
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.okhttp)
 }

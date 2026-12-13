@@ -1,0 +1,66 @@
+package com.dayl.core.repo
+
+import com.dayl.core.db.DownloadDao
+import com.dayl.core.db.SegmentEntity
+import com.dayl.core.db.TaskEntity
+import com.dayl.engine.api.DownloadType
+import com.dayl.engine.api.TaskStatus
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+class DownloadRepository(private val dao: DownloadDao) {
+
+    fun observeTasks(): Flow<List<TaskEntity>> = dao.observeTasks()
+
+    suspend fun getTask(id: Long): TaskEntity? = dao.getTask(id)
+
+    suspend fun createTask(uri: String, name: String, type: DownloadType): Long {
+        val id = stableId(uri)
+        val now = System.currentTimeMillis()
+        dao.upsertTask(
+            TaskEntity(
+                id = id,
+                uri = uri,
+                name = name,
+                type = type.name,
+                status = TaskStatus.WAITING.name,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+        return id
+    }
+
+    suspend fun updateProgress(id: Long, downloaded: Long, total: Long) =
+        dao.updateProgress(id, downloaded, total, System.currentTimeMillis())
+
+    suspend fun updateStatus(id: Long, status: TaskStatus, error: String?) =
+        dao.updateStatus(id, status.name, error, System.currentTimeMillis())
+
+    suspend fun markCompleted(id: Long, path: String, total: Long) =
+        dao.markCompleted(id, path, total, System.currentTimeMillis())
+
+    suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long) =
+        dao.updateMeta(id, etag, lastModified, total, System.currentTimeMillis())
+
+    suspend fun getSegments(id: Long): List<SegmentEntity> = dao.getSegments(id)
+
+    suspend fun saveSegments(id: Long, segments: List<SegmentEntity>) {
+        dao.deleteSegments(id)
+        dao.upsertSegments(segments)
+    }
+
+    suspend fun updateSegment(id: Long, index: Int, downloaded: Long) =
+        dao.updateSegment(id, index, downloaded)
+
+    suspend fun delete(id: Long) {
+        dao.deleteSegments(id)
+        dao.deleteTask(id)
+    }
+
+    companion object {
+        /** 同一 URI 重复创建时复用任务，避免列表里出现两条一样的任务。 */
+        fun stableId(uri: String): Long =
+            UUID.nameUUIDFromBytes(uri.toByteArray()).mostSignificantBits and Long.MAX_VALUE
+    }
+}

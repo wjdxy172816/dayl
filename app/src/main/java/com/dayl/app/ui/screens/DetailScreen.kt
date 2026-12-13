@@ -17,10 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,18 +29,16 @@ import com.dayl.app.ui.components.ProgressBar
 import com.dayl.app.ui.components.barTint
 import com.dayl.app.ui.components.statusVisual
 import com.dayl.app.ui.components.typeVisual
-import com.dayl.app.ui.state.AppState
-import com.dayl.app.ui.state.Screen
+import com.dayl.app.ui.model.TaskUi
 import com.dayl.core.ui.theme.DaylPalette
 import com.dayl.engine.api.TaskStatus
 
 @Composable
-fun DetailScreen(state: AppState, taskId: Long) {
-    val task = state.tasks.firstOrNull { it.id == taskId }
-
-    LaunchedEffect(task) {
-        if (task == null) state.screen = Screen.Home
-    }
+fun DetailScreen(
+    task: TaskUi?,
+    onToggle: (Long) -> Unit,
+    onDelete: (Long) -> Unit
+) {
     if (task == null) return
 
     val status = statusVisual(task.status)
@@ -62,7 +60,7 @@ fun DetailScreen(state: AppState, taskId: Long) {
         ) {
             Text(
                 text = "${task.progress}%",
-                style = androidx.compose.ui.text.TextStyle(
+                style = TextStyle(
                     fontSize = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFeatureSettings = "tnum"
@@ -87,23 +85,23 @@ fun DetailScreen(state: AppState, taskId: Long) {
             RowDivider()
             InfoRow("总大小", task.sizeLabel)
             RowDivider()
-            InfoRow("实时速度", task.speedLabel.ifBlank { "—" })
+            InfoRow("已下载", task.downloadedLabel.ifBlank { "0 B" })
             RowDivider()
-            InfoRow("剩余时间", task.etaLabel.ifBlank { "—" })
+            InfoRow("状态", status.label)
             RowDivider()
-            InfoRow("保存位置", "/Download")
+            InfoRow("保存位置", "应用下载目录")
         }
 
         Spacer(Modifier.height(14.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             val (label, action) = when (task.status) {
-                TaskStatus.DOWNLOADING -> "暂停" to { state.toggleTask(task.id) }
-                TaskStatus.COMPLETED -> "打开" to { state.showToast("已打开文件预览") }
-                else -> "继续" to { state.toggleTask(task.id) }
+                TaskStatus.DOWNLOADING -> "暂停" to { onToggle(task.id) }
+                TaskStatus.COMPLETED -> "打开" to { }
+                else -> "继续" to { onToggle(task.id) }
             }
             ActionButton(label, primary = true, onClick = action)
-            ActionButton("删除任务", primary = false, danger = true) { state.pendingDelete = task }
+            ActionButton("删除任务", primary = false, danger = true) { onDelete(task.id) }
         }
     }
 }

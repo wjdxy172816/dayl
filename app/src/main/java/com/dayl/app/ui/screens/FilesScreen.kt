@@ -29,12 +29,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayl.app.R
 import com.dayl.app.ui.components.EmptyState
-import com.dayl.app.ui.state.AppState
+import com.dayl.app.ui.model.TaskUi
 import com.dayl.core.ui.theme.DaylPalette
 
 @Composable
-fun FilesScreen(state: AppState) {
-    val done = state.tasks.filter { it.isCompleted }
+fun FilesScreen(tasks: List<TaskUi>, onOpen: (String) -> Unit) {
+    val done = tasks.filter { it.isCompleted }
 
     Column(
         Modifier
@@ -80,7 +80,7 @@ fun FilesScreen(state: AppState) {
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .border(1.dp, DaylPalette.Line, RoundedCornerShape(8.dp))
-                            .clickable { state.showToast("已打开文件预览") }
+                            .clickable { onOpen(task.name) }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text("打开", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)

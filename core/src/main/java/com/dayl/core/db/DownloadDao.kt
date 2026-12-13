@@ -1,0 +1,46 @@
+package com.dayl.core.db
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DownloadDao {
+
+    @Query("SELECT * FROM download_task ORDER BY createdAt DESC")
+    fun observeTasks(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM download_task WHERE id = :id")
+    suspend fun getTask(id: Long): TaskEntity?
+
+    @Upsert
+    suspend fun upsertTask(task: TaskEntity)
+
+    @Query("UPDATE download_task SET downloadedBytes = :downloaded, totalBytes = :total, updatedAt = :ts WHERE id = :id")
+    suspend fun updateProgress(id: Long, downloaded: Long, total: Long, ts: Long)
+
+    @Query("UPDATE download_task SET status = :status, errorCode = :error, updatedAt = :ts WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String, error: String?, ts: Long)
+
+    @Query("UPDATE download_task SET filePath = :path, totalBytes = :total, downloadedBytes = :total, status = 'COMPLETED', updatedAt = :ts WHERE id = :id")
+    suspend fun markCompleted(id: Long, path: String, total: Long, ts: Long)
+
+    @Query("UPDATE download_task SET etag = :etag, lastModified = :lastModified, totalBytes = :total, updatedAt = :ts WHERE id = :id")
+    suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long, ts: Long)
+
+    @Query("DELETE FROM download_task WHERE id = :id")
+    suspend fun deleteTask(id: Long)
+
+    @Query("SELECT * FROM segment WHERE taskId = :taskId ORDER BY `index`")
+    suspend fun getSegments(taskId: Long): List<SegmentEntity>
+
+    @Upsert
+    suspend fun upsertSegments(segments: List<SegmentEntity>)
+
+    @Query("UPDATE segment SET downloaded = :downloaded WHERE taskId = :taskId AND `index` = :index")
+    suspend fun updateSegment(taskId: Long, index: Int, downloaded: Long)
+
+    @Query("DELETE FROM segment WHERE taskId = :taskId")
+    suspend fun deleteSegments(taskId: Long)
+}

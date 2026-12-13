@@ -147,11 +147,26 @@ fun MiniButton(
 }
 
 private fun TaskUi.metaText(): String = when (status) {
-    TaskStatus.DOWNLOADING -> "$speedLabel · 剩余 $etaLabel"
+    TaskStatus.DOWNLOADING ->
+        if (speedLabel.isBlank()) "已下载 $downloadedLabel / $sizeLabel"
+        else "$speedLabel · 剩余 $etaLabel"
     TaskStatus.VERIFYING -> "文件完整性校验中（MD5/SHA）…"
     TaskStatus.COMPLETED -> "✓ 已存至下载目录"
-    TaskStatus.FAILED -> "$etaLabel · 点击重试"
-    else -> etaLabel
+    TaskStatus.FAILED -> errorMessage() + " · 点击重试"
+    TaskStatus.PAUSED -> "已暂停 · 已下载 $downloadedLabel"
+    TaskStatus.WAITING -> "排队中"
+    else -> "等待网络"
+}
+
+private fun TaskUi.errorMessage(): String = when (errorLabel) {
+    "NET_UNREACHABLE" -> "网络不可达"
+    "PROXY_FAILED" -> "代理不可用"
+    "HTTP_401", "HTTP_403" -> "无权限访问"
+    "HTTP_404" -> "资源不存在"
+    "RESOURCE_CHANGED" -> "资源已变化"
+    "TOTAL_UNKNOWN" -> "服务器未返回大小"
+    "DISK_FULL" -> "磁盘空间不足"
+    else -> "下载失败"
 }
 
 private fun TaskUi.metaColor(): Color = when (status) {
