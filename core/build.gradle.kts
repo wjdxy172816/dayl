@@ -30,6 +30,7 @@ dependencies {
     api(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    api(libs.datastore.preferences)
 
     implementation(libs.kotlinx.coroutines.core)
 }

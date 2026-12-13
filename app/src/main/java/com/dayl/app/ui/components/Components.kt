@@ -155,6 +155,7 @@ private fun TaskUi.metaText(): String = when (status) {
     TaskStatus.FAILED -> errorMessage() + " · 点击重试"
     TaskStatus.PAUSED -> "已暂停 · 已下载 $downloadedLabel"
     TaskStatus.WAITING -> "排队中"
+    TaskStatus.WAITING_NETWORK -> "等待 WiFi 网络 · 点击继续"
     else -> "等待网络"
 }
 
@@ -238,7 +239,7 @@ fun TaskCard(
             Spacer(Modifier.weight(1f))
             when (task.status) {
                 TaskStatus.DOWNLOADING -> MiniButton("暂停", R.drawable.ic_pause, onClick = onToggle)
-                TaskStatus.PAUSED, TaskStatus.WAITING, TaskStatus.FAILED ->
+                TaskStatus.PAUSED, TaskStatus.WAITING, TaskStatus.FAILED, TaskStatus.WAITING_NETWORK ->
                     MiniButton("继续", R.drawable.ic_play, primary = true, onClick = onToggle)
                 TaskStatus.VERIFYING -> MiniButton("校验中", R.drawable.ic_check, enabled = false) {}
                 else -> MiniButton("打开", R.drawable.ic_eye) { onOpen() }

@@ -68,13 +68,13 @@ private const val ROUTE_DETAIL = "detail"
 fun DaylApp(viewModel: AppViewModel) {
     val tasks by viewModel.tasks.collectAsState()
     val message by viewModel.message.collectAsState()
+    val settings by viewModel.settings.collectAsState()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var detailId by rememberSaveable { mutableLongStateOf(0L) }
     var pendingDelete by remember { mutableStateOf<TaskUi?>(null) }
-    var wifiOnly by rememberSaveable { mutableStateOf(true) }
-    var backgroundResume by rememberSaveable { mutableStateOf(true) }
+
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -114,10 +114,11 @@ fun DaylApp(viewModel: AppViewModel) {
                         )
                         1 -> FilesScreen(tasks) { name -> toast("已打开：$name") }
                         else -> SettingsScreen(
-                            wifiOnly = wifiOnly,
-                            backgroundResume = backgroundResume,
-                            onWifiChange = { wifiOnly = it },
-                            onResumeChange = { backgroundResume = it },
+                            settings = settings,
+                            onWifiChange = viewModel::setWifiOnly,
+                            onResumeChange = viewModel::setBackgroundResume,
+                            onMaxConcurrent = viewModel::setMaxConcurrent,
+                            onSaveProxy = viewModel::saveProxy,
                             onMessage = ::toast
                         )
                     }

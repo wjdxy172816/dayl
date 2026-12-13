@@ -1,7 +1,14 @@
 package com.dayl.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,11 +16,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,16 +41,24 @@ import com.dayl.app.R
 import com.dayl.app.ui.components.DaylToggle
 import com.dayl.app.ui.components.GroupCard
 import com.dayl.app.ui.components.SettingRow
+import com.dayl.core.settings.AppSettings
+import com.dayl.core.settings.ProxySettings
+import com.dayl.core.settings.ProxyType
 import com.dayl.core.ui.theme.DaylPalette
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    wifiOnly: Boolean,
-    backgroundResume: Boolean,
+    settings: AppSettings,
     onWifiChange: (Boolean) -> Unit,
     onResumeChange: (Boolean) -> Unit,
+    onMaxConcurrent: (Int) -> Unit,
+    onSaveProxy: (ProxySettings) -> Unit,
     onMessage: (String) -> Unit
 ) {
+    var showConcurrency by remember { mutableStateOf(false) }
+    var showProxy by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -38,22 +66,30 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         GroupCard {
-            SettingRow(R.drawable.ic_down, title = "同时下载任务数", trailing = {
-                Text("3 个", fontSize = 11.5.sp, color = DaylPalette.Sub)
+            SettingRow(R.drawable.ic_down, title = "同时下载任务数", onClick = { showConcurrency = true }, trailing = {
+                Text("${settings.maxConcurrent} 个", fontSize = 11.5.sp, color = DaylPalette.Sub)
             })
             Divider()
             SettingRow(R.drawable.ic_wifi, title = "仅在 WiFi 下载", trailing = {
-                DaylToggle(wifiOnly) {
+                DaylToggle(settings.wifiOnly) {
                     onWifiChange(it)
                     onMessage(if (it) "已开启：仅 WiFi 下载" else "已关闭：仅 WiFi 下载")
                 }
             })
             Divider()
             SettingRow(R.drawable.ic_refresh, title = "后台续传", trailing = {
-                DaylToggle(backgroundResume) {
+                DaylToggle(settings.backgroundResume) {
                     onResumeChange(it)
                     onMessage(if (it) "已开启：后台续传" else "已关闭：后台续传")
                 }
+            })
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        GroupCard {
+            SettingRow(R.drawable.ic_link, title = "代理", onClick = { showProxy = true }, trailing = {
+                Text(proxySummary(settings.proxy), fontSize = 11.5.sp, color = DaylPalette.Sub)
             })
         }
 
@@ -82,11 +118,142 @@ fun SettingsScreen(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
+
+    if (showConcurrency) {
+        AlertDialog(
+            onDismissRequest = { showConcurrency = false },
+            title = { Text("同时下载任务数") },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..5).forEach { value ->
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (settings.maxConcurrent == value) DaylPalette.BrandLight else DaylPalette.Card)
+                                .border(1.dp, if (settings.maxConcurrent == value) DaylPalette.Brand else DaylPalette.Line, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    onMaxConcurrent(value)
+                                    showConcurrency = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text("$value", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showConcurrency = false }) { Text("关闭") } }
+        )
+    }
+
+    if (showProxy) {
+        ProxyDialog(
+            initial = settings.proxy,
+            onDismiss = { showProxy = false },
+            onSave = {
+                onSaveProxy(it)
+                showProxy = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProxyDialog(initial: ProxySettings, onDismiss: () -> Unit, onSave: (ProxySettings) -> Unit) {
+    var enabled by remember { mutableStateOf(initial.enabled) }
+    var type by remember { mutableStateOf(initial.type) }
+    var host by remember { mutableStateOf(initial.host) }
+    var port by remember { mutableStateOf(if (initial.port > 0) initial.port.toString() else "") }
+    var user by remember { mutableStateOf(initial.username) }
+    var pass by remember { mutableStateOf(initial.password) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("代理设置") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("启用代理", Modifier.weight(1f), fontSize = 13.sp)
+                    DaylToggle(enabled) { enabled = it }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProxyType.entries.forEach { item ->
+                        val selected = type == item
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) DaylPalette.BrandLight else DaylPalette.Card)
+                                .border(1.dp, if (selected) DaylPalette.Brand else DaylPalette.Line, RoundedCornerShape(9.dp))
+                                .clickable { type = item }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(item.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) DaylPalette.Brand else DaylPalette.Ink2)
+                        }
+                    }
+                }
+                Field("主机", host) { host = it }
+                Field("端口", port) { port = it.filter(Char::isDigit) }
+                Field("用户名（可选）", user) { user = it }
+                Field("密码（可选）", pass) { pass = it }
+                Text(
+                    "WebView 走系统代理，App 内代理只作用于下载请求。",
+                    fontSize = 11.sp,
+                    color = DaylPalette.Sub
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(
+                    ProxySettings(
+                        enabled = enabled,
+                        type = type,
+                        host = host.trim(),
+                        port = port.toIntOrNull() ?: 0,
+                        username = user,
+                        password = pass
+                    )
+                )
+            }) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun Field(label: String, value: String, onChange: (String) -> Unit) {
+    Column {
+        Text(label, fontSize = 11.5.sp, color = DaylPalette.Sub)
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(DaylPalette.Card)
+                .border(1.dp, DaylPalette.Line, RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 13.sp, color = DaylPalette.Ink),
+                cursorBrush = SolidColor(DaylPalette.Brand),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+private fun proxySummary(proxy: ProxySettings): String = when {
+    !proxy.enabled -> "未启用"
+    !proxy.usable -> "配置不完整"
+    else -> "${proxy.type.name.lowercase()}://${proxy.host}:${proxy.port}"
 }
 
 @Composable
 private fun Divider() {
-    androidx.compose.foundation.layout.Box(
+    Box(
         Modifier
             .fillMaxWidth()
             .padding(start = 53.dp)
@@ -97,7 +264,7 @@ private fun Divider() {
 
 @Composable
 private fun Arrow() {
-    androidx.compose.material3.Icon(
+    Icon(
         painterResource(R.drawable.ic_arrow),
         contentDescription = null,
         modifier = Modifier.size(16.dp),

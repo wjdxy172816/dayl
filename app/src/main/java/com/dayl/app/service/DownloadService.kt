@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
@@ -15,10 +18,13 @@ import android.util.Log
 import com.dayl.app.DaylApplication
 import com.dayl.app.MainActivity
 import com.dayl.app.R
+import com.dayl.app.export.MediaStoreExporter
+import com.dayl.app.net.HttpClients
 import com.dayl.core.db.SegmentEntity
 import com.dayl.core.db.TaskEntity
-import com.dayl.app.export.MediaStoreExporter
 import com.dayl.core.repo.DownloadRepository
+import com.dayl.core.settings.AppSettings
+import com.dayl.core.settings.SettingsRepository
 import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.DownloadEvent
@@ -31,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -42,17 +49,21 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val running = ConcurrentHashMap<Long, Pair<Long, Long>>()
-    private val semaphore = Semaphore(3)
 
     private lateinit var repository: DownloadRepository
-    private lateinit var downloader: HttpDownloader
+    private lateinit var settingsRepository: SettingsRepository
+    private var semaphore = Semaphore(3)
+    private var semaphoreLimit = 3
+
+    private var currentTaskId: Long = -1
+    private var currentTaskName: String = ""
 
     override fun onCreate() {
         super.onCreate()
         alive = true
         val container = (application as DaylApplication).container
         repository = container.repository
-        downloader = container.downloader
+        settingsRepository = container.settings
         createChannel()
     }
 
@@ -79,12 +90,17 @@ class DownloadService : Service() {
     private fun launchTask(id: Long) {
         if (jobs[id]?.isActive == true) return
         val job = scope.launch {
-            semaphore.withPermit { runTask(id) }
+            val settings = settingsRepository.settings.first()
+            gateFor(settings.maxConcurrent).withPermit { runTask(id, settings) }
         }
         jobs[id] = job
         job.invokeOnCompletion {
             jobs.remove(id)
             running.remove(id)
+            if (currentTaskId == id) {
+                currentTaskId = -1
+                currentTaskName = ""
+            }
             updateNotification()
             stopIfIdle()
         }
@@ -102,24 +118,44 @@ class DownloadService : Service() {
         jobs[id]?.cancel()
         jobs.remove(id)
         scope.launch {
-            repository.getTask(id)?.filePath?.let { File(it).delete() }
+            repository.getTask(id)?.filePath?.let { path ->
+                if (!path.startsWith("content://")) File(path).delete()
+            }
             repository.delete(id)
             updateNotification()
         }
     }
 
-    private suspend fun runTask(id: Long) {
+    private fun gateFor(limit: Int): Semaphore {
+        if (limit != semaphoreLimit) {
+            semaphore = Semaphore(limit)
+            semaphoreLimit = limit
+        }
+        return semaphore
+    }
+
+    private suspend fun runTask(id: Long, settings: AppSettings) {
         val task = repository.getTask(id) ?: return
         if (task.status == TaskStatus.COMPLETED.name) return
 
+        currentTaskId = id
+        currentTaskName = task.name
+
+        if (settings.wifiOnly && !isOnWifi()) {
+            repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+            return
+        }
+
         try {
+            val downloader = HttpDownloader(HttpClients.build(settings.proxy))
             val probe = downloader.probe(task.uri)
             if (probe.totalBytes <= 0) {
                 repository.updateStatus(id, TaskStatus.FAILED, "TOTAL_UNKNOWN")
                 return
             }
 
-            val file = task.filePath?.let { File(it) } ?: defaultFile(task)
+            val file = task.filePath?.takeIf { !it.startsWith("content://") }?.let { File(it) }
+                ?: defaultFile(task)
             val changed = task.etag != null && probe.etag != null && task.etag != probe.etag
             var segments = if (changed) emptyList() else repository.getSegments(id)
 
@@ -140,9 +176,9 @@ class DownloadService : Service() {
 
             val plans = segments.map { it.toPlan() }
             val latest = segments.associate { it.index to it.downloaded }.toMutableMap()
+            val meter = SpeedMeter()
             var lastPersist = 0L
             var lastNotify = 0L
-            val meter = SpeedMeter()
 
             downloader.download(
                 url = task.uri,
@@ -201,6 +237,13 @@ class DownloadService : Service() {
 
     private class DownloadFailure(val code: String) : Exception(code)
 
+    private fun isOnWifi(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
     private fun defaultFile(task: TaskEntity): File {
         val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
         val safe = task.name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").take(120)
@@ -235,27 +278,54 @@ class DownloadService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val active = running.entries.firstOrNull()
-        val (downloaded, total) = active?.value ?: (0L to 0L)
+        val active = currentTaskId > 0
+        val (downloaded, total) = running[currentTaskId] ?: (0L to 0L)
         val percent = if (total > 0) ((downloaded * 100) / total).toInt() else 0
 
-        val intent = Intent(this, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
-            this, 0, intent,
+            this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_down)
-            .setContentTitle(if (jobs.isEmpty()) "极速Download" else "正在下载")
-            .setContentText(if (total > 0) "$percent% · ${formatBytes(downloaded)} / ${formatBytes(total)}" else "准备中…")
+            .setContentTitle(if (active) "正在下载" else "极速Download")
+            .setContentText(
+                if (active) "$currentTaskName · $percent% ${formatBytes(downloaded)} / ${formatBytes(total)}"
+                else "准备中…"
+            )
             .setContentIntent(pending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(100, percent, total <= 0)
 
+        if (active && total > 0) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_pause),
+                    "暂停",
+                    commandIntent(ACTION_PAUSE, currentTaskId, 1)
+                ).build()
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_trash),
+                    "取消",
+                    commandIntent(ACTION_DELETE, currentTaskId, 2)
+                ).build()
+            )
+        }
+
         return builder.build()
     }
+
+    private fun commandIntent(action: String, id: Long, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this,
+            requestCode,
+            intent(this, action, id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
 
     private fun formatBytes(bytes: Long): String = when {
         bytes >= 1024L * 1024 * 1024 -> String.format("%.1f GB", bytes / 1024.0 / 1024 / 1024)

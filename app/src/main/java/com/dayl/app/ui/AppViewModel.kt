@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.dayl.app.DaylApplication
 import com.dayl.app.service.DownloadService
 import com.dayl.app.ui.model.TaskUi
+import com.dayl.core.settings.AppSettings
+import com.dayl.core.settings.ProxySettings
 import com.dayl.engine.api.DownloadType
 import com.dayl.engine.api.LinkDetector
 import com.dayl.engine.api.TaskStatus
@@ -20,6 +22,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = (application as DaylApplication).container
     private val repository = container.repository
+    private val settingsRepository = container.settings
+
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     val tasks: StateFlow<List<TaskUi>> = repository.observeTasks()
         .map { list -> list.map { it.toUi() } }
@@ -36,6 +42,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showMessage(text: String) { _message.value = text }
     fun clearMessage() { _message.value = null }
+
+    fun setWifiOnly(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setWifiOnly(value) }
+    }
+
+    fun setBackgroundResume(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setBackgroundResume(value) }
+    }
+
+    fun setMaxConcurrent(value: Int) {
+        viewModelScope.launch { settingsRepository.setMaxConcurrent(value) }
+    }
+
+    fun saveProxy(proxy: ProxySettings) {
+        viewModelScope.launch { settingsRepository.setProxy(proxy) }
+        showMessage("代理设置已保存")
+    }
 
     fun createTask(raw: String): Boolean {
         val uri = raw.trim()
@@ -58,6 +81,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun resume(id: Long) = start(DownloadService.ACTION_RESUME, id)
 
     fun delete(id: Long) = start(DownloadService.ACTION_DELETE, id)
+
+    /** 关闭"后台续传"时，App 退到后台立即暂停所有活跃任务。 */
+    fun pauseAllActive() {
+        tasks.value.filter { it.status == TaskStatus.DOWNLOADING }.forEach { pause(it.id) }
+    }
 
     private fun start(action: String, id: Long) {
         val context = getApplication<Application>()
