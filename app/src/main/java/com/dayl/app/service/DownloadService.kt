@@ -227,6 +227,9 @@ class DownloadService : Service() {
         } catch (failure: DownloadFailure) {
             Log.d(TAG, "task $id failed with ${failure.code}")
             repository.updateStatus(id, TaskStatus.FAILED, failure.code)
+        } catch (e: java.io.IOException) {
+            Log.d(TAG, "task $id failed network: ${e.message}")
+            repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
         } catch (e: Exception) {
             Log.e(TAG, "task $id failed", e)
             repository.updateStatus(id, TaskStatus.FAILED, "INTERNAL")
