@@ -47,10 +47,16 @@ class MainActivity : ComponentActivity() {
 
     /** 支持从浏览器/其他应用用 VIEW intent 直接发起下载。 */
     private fun handleIncomingLink(intent: Intent?) {
-        val uri = intent?.data?.toString()?.takeIf {
-            it.startsWith("http", ignoreCase = true) || it.startsWith("magnet:", ignoreCase = true)
-        } ?: return
-        viewModel.createTask(uri)
+        val data = intent?.data ?: return
+        val value = data.toString()
+        if (data.scheme == "file" && value.endsWith(".torrent", ignoreCase = true)) {
+            val path = data.path ?: return
+            viewModel.createTorrentTask(path, path.substringAfterLast('/').removeSuffix(".torrent"))
+            return
+        }
+        if (value.startsWith("http", ignoreCase = true) || value.startsWith("magnet:", ignoreCase = true)) {
+            viewModel.createTask(value)
+        }
     }
 
     @Suppress("DEPRECATION")

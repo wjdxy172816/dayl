@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
+import android.net.Uri
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
 
@@ -53,6 +54,7 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val running = ConcurrentHashMap<Long, Pair<Long, Long>>()
+    private val torrents = ConcurrentHashMap<Long, BtEngine.Download>()
 
     private lateinit var repository: DownloadRepository
     private lateinit var settingsRepository: SettingsRepository
@@ -123,6 +125,7 @@ class DownloadService : Service() {
     private fun deleteTask(id: Long) {
         jobs[id]?.cancel()
         jobs.remove(id)
+        torrents.remove(id)?.cancel()
         scope.launch {
             repository.getTask(id)?.filePath?.let { path ->
                 if (!path.startsWith("content://")) File(path).deleteRecursively()
@@ -263,19 +266,25 @@ class DownloadService : Service() {
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "bt/$id")
             dir.mkdirs()
 
-            val torrentBytes: ByteArray? = if (!task.uri.startsWith("magnet:", ignoreCase = true)) {
-                val client = HttpClients.build(settings.proxy)
-                client.newCall(Request.Builder().url(task.uri).build()).execute().use { response ->
-                    if (!response.isSuccessful) throw HttpStatusException(response.code)
-                    response.body.bytes()
+            val torrentBytes: ByteArray? = when {
+                task.uri.startsWith("magnet:", ignoreCase = true) -> null
+                task.uri.startsWith("file://") -> {
+                    val path = Uri.parse(task.uri).path ?: throw IllegalStateException("bad file uri")
+                    File(path).readBytes()
                 }
-            } else {
-                null
+                else -> {
+                    val client = HttpClients.build(settings.proxy)
+                    client.newCall(Request.Builder().url(task.uri).build()).execute().use { response ->
+                        if (!response.isSuccessful) throw HttpStatusException(response.code)
+                        response.body.bytes()
+                    }
+                }
             }
 
             val active = btEngine.open(task.uri, torrentBytes, dir)
                 ?: throw IllegalStateException("TORRENT_NO_META")
             download = active
+            torrents[id] = active
             repository.updateMeta(id, null, null, active.totalBytes)
 
             var lastPersist = 0L
@@ -301,6 +310,8 @@ class DownloadService : Service() {
             }
 
             val exported = MediaStoreExporter.exportDirectory(this@DownloadService, dir, active.name) ?: dir.absolutePath
+            active.cancel()
+            torrents.remove(id)
             repository.markCompleted(id, exported, active.totalBytes)
             updateNotification()
         } catch (cancel: CancellationException) {

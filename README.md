@@ -15,7 +15,7 @@ Android 本地下载工具。
 - 设置持久化（DataStore）：同时下载任务数、仅 WiFi、后台续传、代理
 - 代理：HTTP / SOCKS5，仅作用于下载请求（WebView 走系统代理）
 - 完成后自动归档到系统下载目录 `/sdcard/Download/`
-- 支持磁力链接与 .torrent URL；磁力无 tracker 时自动补公共 tracker
+- 支持磁力链接、.torrent URL 与本地 .torrent 文件导入；磁力无 tracker 时自动补公共 tracker`n- BT 任务完成后停止做种；删除任务会同时从会话移除
 - 支持 VIEW intent：浏览器「打开链接」可直接发起下载
 - Android 13+ 运行时申请通知权限
 

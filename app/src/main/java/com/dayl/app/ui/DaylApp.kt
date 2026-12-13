@@ -1,6 +1,9 @@
 package com.dayl.app.ui
 
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +62,10 @@ import com.dayl.app.ui.screens.SniffScreen
 import com.dayl.app.ui.screens.TasksScreen
 import com.dayl.core.ui.theme.DaylPalette
 import com.dayl.engine.api.TaskStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_NEW = "new"
@@ -74,6 +82,32 @@ fun DaylApp(viewModel: AppViewModel) {
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var detailId by rememberSaveable { mutableLongStateOf(0L) }
     var pendingDelete by remember { mutableStateOf<TaskUi?>(null) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val torrentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val name = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) cursor.getString(index) else null
+                    } else null
+                } ?: "imported_${System.currentTimeMillis()}.torrent"
+
+                val dir = File(context.filesDir, "torrents").apply { mkdirs() }
+                val target = File(dir, name)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                viewModel.createTorrentTask(target.absolutePath, name.removeSuffix(".torrent"))
+            }.onFailure { viewModel.showMessage("种子导入失败") }
+        }
+    }
+    val pickTorrent = {
+        torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream"))
+    }
 
 
     LaunchedEffect(message) {
@@ -109,7 +143,7 @@ fun DaylApp(viewModel: AppViewModel) {
                             onToggle = ::toggle,
                             onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } },
                             onNew = { route = ROUTE_NEW },
-                            onImportTorrent = { toast("种子导入将在 M2 支持") },
+                            onImportTorrent = pickTorrent,
                             onSniff = { route = ROUTE_SNIFF }
                         )
                         1 -> FilesScreen(tasks) { name -> toast("已打开：$name") }
@@ -132,7 +166,7 @@ fun DaylApp(viewModel: AppViewModel) {
                             ok
                         },
                         onSniff = { route = ROUTE_SNIFF },
-                        onImportTorrent = { toast("种子导入将在 M2 支持") },
+                        onImportTorrent = pickTorrent,
                         onMessage = ::toast
                     )
                     ROUTE_SNIFF -> SniffScreen(onDownload = { toast("嗅探引擎将在 M3 接入") })

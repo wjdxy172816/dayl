@@ -81,6 +81,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun createTorrentTask(filePath: String, displayName: String) {
+        viewModelScope.launch {
+            val id = repository.createTask("file://$filePath", displayName, DownloadType.TORRENT)
+            start(DownloadService.ACTION_START, id)
+            showMessage("已导入种子，开始解析")
+        }
+    }
+
     fun pause(id: Long) = start(DownloadService.ACTION_PAUSE, id)
 
     fun resume(id: Long) = start(DownloadService.ACTION_RESUME, id)
