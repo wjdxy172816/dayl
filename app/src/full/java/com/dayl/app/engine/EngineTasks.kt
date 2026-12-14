@@ -16,6 +16,8 @@ import com.dayl.core.settings.AppSettings
 import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.HttpStatusException
+import com.dayl.engine.sites.NativeExtractors
+import com.dayl.engine.sites.SiteException
 import com.dayl.engine.sniff.HlsDownloader
 import com.dayl.engine.sniff.FfmpegMerger
 import com.dayl.engine.sniff.SniffException
@@ -36,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object EngineTasks {
 
+    const val nativeSupported = true
     const val torrentSupported = true
     const val sniffSupported = true
 
@@ -58,6 +61,166 @@ object EngineTasks {
     }
 
     /** 把 m3u8/ts 等无法直接查看的文件转成 mp4，并尽力替换原文件。 */
+    suspend fun runNative(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) {
+        if (settings.wifiOnly && !service.isOnWifi()) {
+            service.repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+            return
+        }
+
+        try {
+            service.repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
+
+            val proxy = settings.proxy
+            val proxyHost = proxy.host.takeIf { proxy.enabled && it.isNotBlank() }
+            val proxyPort = if (proxy.enabled) proxy.port else 0
+            val plan = NativeExtractors.extract(task.uri, proxyHost, proxyPort)
+            service.repository.updateName(id, plan.title)
+
+            val dir = File(service.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: service.filesDir, "native/$id")
+            dir.mkdirs()
+            val client = HttpClients.build(settings.proxy)
+            val headers = buildMap {
+                put("Referer", plan.referer)
+                put("User-Agent", plan.userAgent)
+                when (plan.site) {
+                    "bilibili" -> put("Origin", "https://www.bilibili.com")
+                    "youtube" -> put("Origin", "https://www.youtube.com")
+                }
+                if (plan.cookies.isNotBlank()) put("Cookie", plan.cookies)
+            }
+            val output = File(dir, "${safeTitle(plan.title)}.mp4")
+
+            when (plan.kind) {
+                "hls" -> {
+                    val downloader = HlsDownloader(client)
+                    val merged = downloader.download(
+                        url = plan.url,
+                        headers = headers,
+                        dir = dir,
+                        onProgress = { downloaded, total ->
+                            reportProgress(service, id, downloaded, total)
+                        }
+                    )
+                    if (output.exists()) output.delete()
+                    if (!merged.renameTo(output)) {
+                        merged.copyTo(output, overwrite = true)
+                        merged.delete()
+                    }
+                }
+
+                "pair" -> {
+                    val video = File(dir, "video.m4s")
+                    val audio = File(dir, "audio.m4s")
+                    downloadFile(service, id, client, plan.videoUrl, headers, video)
+                    if (plan.audioUrl.isNotBlank()) {
+                        downloadFile(service, id, client, plan.audioUrl, headers, audio)
+                    }
+                    val ok = if (plan.audioUrl.isNotBlank()) {
+                        FfmpegMerger.mergePair(video, audio, output)
+                    } else {
+                        FfmpegMerger.toMp4(video, output)
+                    }
+                    video.delete()
+                    audio.delete()
+                    if (!ok) throw SiteException("MERGE_FAILED", "音视频合并失败")
+                }
+
+                "parts" -> {
+                    val parts = plan.partUrls.mapIndexed { index, url ->
+                        File(dir, "part_$index.mp4").also { part ->
+                            downloadFile(service, id, client, url, headers, part)
+                        }
+                    }
+                    val ok = FfmpegMerger.mergeTs(parts, dir, output)
+                    parts.forEach { it.delete() }
+                    if (!ok) throw SiteException("MERGE_FAILED", "分段合并失败")
+                }
+
+                else -> {
+                    val url = plan.url.ifBlank { plan.videoUrl }
+                    if (url.isBlank()) throw SiteException("SITE_NO_STREAM", "没有可下载地址")
+                    downloadFile(service, id, client, url, headers, output)
+                }
+            }
+
+            if (!output.exists() || output.length() <= 0) {
+                throw SiteException("SITE_NO_STREAM", "没有产出文件")
+            }
+            service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
+            val size = output.length()
+            val exported = MediaStoreExporter.export(service, output) ?: output.absolutePath
+            service.repository.markCompleted(id, exported, size)
+            service.updateNotification()
+        } catch (cancel: CancellationException) {
+            service.repository.updateStatus(id, TaskStatus.PAUSED, null)
+            throw cancel
+        } catch (e: SiteException) {
+            Log.d(TAG, "native $id failed with ${e.code}: ${e.message}")
+            service.repository.updateStatus(id, TaskStatus.FAILED, e.code)
+        } catch (e: java.io.IOException) {
+            Log.d(TAG, "native $id network failure: ${e.message}")
+            service.repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
+        } catch (e: Exception) {
+            Log.e(TAG, "native $id failed", e)
+            service.repository.updateStatus(id, TaskStatus.FAILED, "INTERNAL")
+        }
+    }
+
+    private suspend fun downloadFile(
+        service: DownloadService,
+        id: Long,
+        client: okhttp3.OkHttpClient,
+        url: String,
+        headers: Map<String, String>,
+        target: File
+    ) {
+        val request = Request.Builder().url(url).apply {
+            headers.forEach { (key, value) -> header(key, value) }
+        }.build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw SiteException("HTTP_${response.code}")
+            val body = response.body ?: throw SiteException("SITE_NO_STREAM", "空响应")
+            val total = body.contentLength()
+            var done = 0L
+            var lastEmit = 0L
+            target.outputStream().use { output ->
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastEmit > 700) {
+                            lastEmit = now
+                            reportProgress(service, id, done, total)
+                        }
+                    }
+                }
+            }
+            reportProgress(service, id, done, total)
+        }
+    }
+
+    private suspend fun reportProgress(service: DownloadService, id: Long, downloaded: Long, total: Long) {
+        service.running[id] = downloaded to total
+        val now = SystemClock.elapsedRealtime()
+        val last = lastProgress[id] ?: 0L
+        if (now - last > 900) {
+            lastProgress[id] = now
+            service.repository.updateProgress(id, downloaded, total, 0, 0)
+            service.updateNotification()
+        }
+    }
+
+    private val lastProgress = ConcurrentHashMap<Long, Long>()
+
+    private fun safeTitle(title: String): String {
+        val cleaned = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        return cleaned.take(80).ifBlank { "video_${System.currentTimeMillis()}" }
+    }
     suspend fun convertToMp4(context: Context, task: TaskEntity): ConvertedFile? = withContext(Dispatchers.IO) {
         val current = task.filePath ?: return@withContext null
         Log.d(TAG, "convertToMp4 current=$current")

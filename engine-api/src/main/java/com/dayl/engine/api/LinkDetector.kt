@@ -21,6 +21,8 @@ object LinkDetector {
                 when {
                     path.endsWith(".torrent") -> DownloadType.TORRENT
                     path.endsWith(".m3u8") || path.endsWith(".mpd") -> DownloadType.SNIFF
+                    lower.contains("youtube.com") || lower.contains("youtu.be") ||
+                        lower.contains("bilibili.com") || lower.contains("b23.tv") -> DownloadType.NATIVE
                     else -> DownloadType.HTTP
                 }
             }

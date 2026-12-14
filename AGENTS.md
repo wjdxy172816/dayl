@@ -58,3 +58,8 @@ $env:GRADLE_USER_HOME = 'D:\gradle'
 - 构建：`gradlew :app:assembleFullDebug` / `:app:assembleBaseDebug`。
 - 产物按 ABI 拆分：`app-<flavor>-<abi>-debug.apk`；真机装 `arm64-v8a`。
 - `base` 包内没有 `libtorrent4j.so`，dex 里也搜不到 `BtEngine`/`HlsDownloader`（可用作合规验证）。
+## 站点解析（native）测试注意
+
+- 哔哩哔哩必须直连：系统 VPN（Clash tun）会让 B 站返回 -404/412；测试前用 `adb shell am force-stop com.example.laomao` 停 VPN，测完 `monkey -p com.example.laomao -c android.intent.category.LAUNCHER 1` 恢复。
+- YouTube 必须开 VPN：`visitorData` 和 `manifest.googlevideo.com` 都需要代理。
+- 参考基准：`BV1GJ411x7h7` → 26.3 MB / 212s；`youtube.com/shorts/g5tDjVFMoDo` → 10.2 MB / 15.6s。

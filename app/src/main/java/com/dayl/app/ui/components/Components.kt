@@ -48,6 +48,7 @@ fun typeVisual(type: DownloadType): TypeVisual = when (type) {
     DownloadType.HTTP -> TypeVisual(R.drawable.ic_link, "直链", DaylPalette.Brand, DaylPalette.BrandLight)
     DownloadType.TORRENT -> TypeVisual(R.drawable.ic_magnet, "BT/磁力", DaylPalette.Bt, DaylPalette.BtLight)
     DownloadType.SNIFF -> TypeVisual(R.drawable.ic_play, "视频嗅探", DaylPalette.Sniff, DaylPalette.SniffLight)
+    DownloadType.NATIVE -> TypeVisual(R.drawable.ic_eye, "站点解析", DaylPalette.Sniff, DaylPalette.SniffLight)
 }
 
 data class StatusVisual(val label: String, val fg: Color, val bg: Color)
@@ -171,6 +172,17 @@ private fun TaskUi.errorMessage(): String = when (errorLabel) {
     "DISK_FULL" -> "磁盘空间不足"
     "UNSUPPORTED" -> "轻量版不支持该功能"
     "CONVERT_FAILED" -> "转换失败"
+    "YT_LOGIN_REQUIRED" -> "YouTube 需要登录/年龄限制"
+    "YT_NO_VISITOR" -> "YouTube 页面被重定向，需要同意或换网络"
+    "YT_NO_STREAM" -> "YouTube 没有可用流"
+    "YT_ERROR" -> "YouTube 拒绝了请求"
+    "BILI_NO_STREAM" -> "B 站没有可用流，可能需要登录"
+    "BILI_NO_CID" -> "B 站未取到 cid"
+    "SITE_BAD_URL" -> "无法识别的站点链接"
+    "SITE_UNSUPPORTED" -> "暂不支持的站点"
+    "SITE_NO_STREAM" -> "没有可用流"
+    "MERGE_FAILED" -> "合并失败"
+    "HTTP_412" -> "B 站风控拦截（412），稍后重试"
     "TORRENT_FAILED" -> "种子下载失败"
     "TORRENT_NO_META" -> "未获取到种子元数据"
     else -> "下载失败"

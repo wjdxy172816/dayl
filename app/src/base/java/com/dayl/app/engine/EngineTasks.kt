@@ -12,6 +12,7 @@ object EngineTasks {
 
     const val torrentSupported = false
     const val sniffSupported = false
+    const val nativeSupported = false
 
     fun onDelete(id: Long) = Unit
 
@@ -22,4 +23,6 @@ object EngineTasks {
     suspend fun runTorrent(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) = Unit
 
     suspend fun runSniff(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) = Unit
+
+    suspend fun runNative(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) = Unit
 }

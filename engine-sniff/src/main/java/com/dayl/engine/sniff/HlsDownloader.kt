@@ -130,7 +130,6 @@ class HlsDownloader(
     }
 
     private fun fetchText(url: String, headers: Map<String, String>): String {
-        Log.d("HlsDownloader", "fetchText ${url.take(160)} headers=${headers.keys}")
         val request = Request.Builder().url(url).apply {
             headers.forEach { (k, v) -> header(k, v) }
         }.build()
@@ -141,7 +140,6 @@ class HlsDownloader(
     }
 
     private fun fetchBytes(url: String, headers: Map<String, String>): ByteArray {
-        Log.d("HlsDownloader", "fetchBytes ${url.take(160)}")
         val request = Request.Builder().url(url).apply {
             headers.forEach { (k, v) -> header(k, v) }
         }.build()

@@ -92,7 +92,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 
         viewModelScope.launch {
-            val name = if (uri.startsWith("magnet:", ignoreCase = true)) {
+            val name = if (type == DownloadType.NATIVE) {
+                uri.substringBefore('?').substringAfterLast('/').ifBlank { uri.substringAfter("//") }
+            } else if (uri.startsWith("magnet:", ignoreCase = true)) {
                 val hash = Regex("btih:([0-9a-zA-Z]+)").find(uri)?.groupValues?.getOrNull(1)
                 "磁力任务_" + (hash?.take(8) ?: System.currentTimeMillis().toString().takeLast(6))
             } else {

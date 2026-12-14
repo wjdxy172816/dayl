@@ -4,5 +4,6 @@ package com.dayl.engine.api
 enum class DownloadType {
     HTTP,
     TORRENT,
-    SNIFF
+    SNIFF,
+    NATIVE
 }

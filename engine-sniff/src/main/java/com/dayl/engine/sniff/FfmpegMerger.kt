@@ -31,6 +31,13 @@ object FfmpegMerger {
         return run(command, output)
     }
 
+    /** DASH 双轨合并：视频 + 音频 -> mp4。 */
+    fun mergePair(video: File, audio: File, output: File): Boolean {
+        val command = "-hide_banner -y -i '${escape(video.absolutePath)}' -i '${escape(audio.absolutePath)}' " +
+            "-map 0:v:0 -map 1:a:0 -c copy -movflags +faststart '${escape(output.absolutePath)}'"
+        return run(command, output)
+    }
+
     fun remux(input: File, output: File): Boolean {
         val command = "-hide_banner -y -i '${escape(input.absolutePath)}' " +
             "-map 0 -c copy -movflags +faststart '${escape(output.absolutePath)}'"

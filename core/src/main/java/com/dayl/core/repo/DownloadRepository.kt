@@ -56,6 +56,9 @@ class DownloadRepository(private val dao: DownloadDao) {
     suspend fun updateTotalBytes(id: Long, total: Long) =
         dao.updateTotalBytes(id, total, System.currentTimeMillis())
 
+    suspend fun updateName(id: Long, name: String) =
+        dao.updateName(id, name, System.currentTimeMillis())
+
     suspend fun markInterrupted() = dao.markInterrupted()
 
     suspend fun getSegments(id: Long): List<SegmentEntity> = dao.getSegments(id)

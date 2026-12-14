@@ -195,6 +195,14 @@ class DownloadService : Service() {
             }
             return
         }
+        if (task.type == DownloadType.NATIVE.name) {
+            if (!EngineTasks.nativeSupported) {
+                repository.updateStatus(id, TaskStatus.FAILED, "UNSUPPORTED")
+            } else {
+                EngineTasks.runNative(this, id, task, settings)
+            }
+            return
+        }
         if (task.type == DownloadType.SNIFF.name) {
             if (!EngineTasks.sniffSupported) {
                 repository.updateStatus(id, TaskStatus.FAILED, "UNSUPPORTED")

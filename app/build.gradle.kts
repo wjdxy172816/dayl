@@ -68,6 +68,7 @@ dependencies {
     implementation(project(":engine-http"))
     "fullImplementation"(project(":engine-torrent"))
     "fullImplementation"(project(":engine-sniff"))
+    "fullImplementation"(project(":engine-native"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
