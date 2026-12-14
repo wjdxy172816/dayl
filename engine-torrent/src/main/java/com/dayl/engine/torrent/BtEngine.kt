@@ -21,9 +21,17 @@ class BtEngine {
     private var session: SessionManager? = null
 
     private fun session(): SessionManager =
-        session ?: SessionManager().also {
-            it.start()
-            session = it
+        session ?: SessionManager().also { manager ->
+            runCatching {
+                val settings = manager.settings()
+                settings.listenInterfaces("0.0.0.0:6881,[::]:6881")
+                settings.connectionsLimit(200)
+                settings.setEnableDht(true)
+                settings.setEnableLsd(true)
+                manager.applySettings(settings)
+            }
+            manager.start()
+            session = manager
         }
 
     suspend fun open(uri: String, torrentBytes: ByteArray?, saveDir: File): Download? =

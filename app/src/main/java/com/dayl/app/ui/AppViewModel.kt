@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dayl.app.DaylApplication
+import com.dayl.app.export.DiagnosticsExporter
 import com.dayl.app.service.DownloadService
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.app.ui.model.TorrentFileUi
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -73,6 +75,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBackgroundResume(value: Boolean) {
         viewModelScope.launch { settingsRepository.setBackgroundResume(value) }
+    }
+
+    fun exportDiagnostics() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val current = settingsRepository.settings.first()
+            val events = repository.recentEvents(300)
+            val path = DiagnosticsExporter.export(app, current, events)
+            withContext(Dispatchers.Main) {
+                showMessage(if (path != null) "诊断已导出到 $path" else "诊断导出失败")
+            }
+        }
     }
 
     fun setDownloadLimitKb(value: Int) {

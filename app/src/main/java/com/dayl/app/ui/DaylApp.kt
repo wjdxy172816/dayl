@@ -178,6 +178,7 @@ fun DaylApp(viewModel: AppViewModel) {
                             onMaxConcurrent = viewModel::setMaxConcurrent,
                             onSaveProxy = viewModel::saveProxy,
                         onDownloadLimit = viewModel::setDownloadLimitKb,
+                        onExportDiagnostics = viewModel::exportDiagnostics,
                             onMessage = ::toast
                         )
                     }

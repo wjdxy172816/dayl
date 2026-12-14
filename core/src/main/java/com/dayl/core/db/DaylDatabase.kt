@@ -6,13 +6,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [TaskEntity::class, SegmentEntity::class],
-    version = 5,
+    entities = [TaskEntity::class, SegmentEntity::class, TaskEventEntity::class],
+    version = 6,
     exportSchema = false
 )
 abstract class DaylDatabase : RoomDatabase() {
 
     abstract fun downloadDao(): DownloadDao
+
+    abstract fun eventDao(): TaskEventDao
 
     companion object {
         fun build(context: Context): DaylDatabase =

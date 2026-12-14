@@ -10,7 +10,7 @@ class AppContainer(context: Context) {
 
     private val database = DaylDatabase.build(context.applicationContext)
 
-    val repository = DownloadRepository(database.downloadDao())
+    val repository = DownloadRepository(database.downloadDao(), database.eventDao())
 
     val settings = SettingsRepository(context.applicationContext)
 

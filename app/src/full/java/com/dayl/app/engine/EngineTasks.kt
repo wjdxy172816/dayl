@@ -49,6 +49,10 @@ object EngineTasks {
 
     private fun engine(): BtEngine = btEngine ?: BtEngine().also { btEngine = it }
 
+    private suspend fun logEvent(service: DownloadService, id: Long, task: TaskEntity, kind: String, code: String? = null) {
+        runCatching { service.repository.logEvent(id, task.name, kind, code) }
+    }
+
     fun onDelete(id: Long) {
         torrents.remove(id)?.cancel()
     }
@@ -162,6 +166,7 @@ object EngineTasks {
             val size = output.length()
             val exported = MediaStoreExporter.export(service, output) ?: output.absolutePath
             service.repository.markCompleted(id, exported, size)
+            logEvent(service, id, task, "COMPLETE")
             service.updateNotification()
         } catch (cancel: CancellationException) {
             service.repository.updateStatus(id, TaskStatus.PAUSED, null)
@@ -169,12 +174,15 @@ object EngineTasks {
         } catch (e: SiteException) {
             Log.d(TAG, "native $id failed with ${e.code}: ${e.message}")
             service.repository.updateStatus(id, TaskStatus.FAILED, e.code)
+            logEvent(service, id, task, "FAIL", e.code)
         } catch (e: java.io.IOException) {
             Log.d(TAG, "native $id network failure: ${e.message}")
             service.repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
+            logEvent(service, id, task, "FAIL", "NET_UNREACHABLE")
         } catch (e: Exception) {
             Log.e(TAG, "native $id failed", e)
             service.repository.updateStatus(id, TaskStatus.FAILED, "INTERNAL")
+            logEvent(service, id, task, "FAIL", "INTERNAL")
         }
     }
 
@@ -391,6 +399,7 @@ object EngineTasks {
             val size = file.length()
             val exported = MediaStoreExporter.export(service, file) ?: file.absolutePath
             service.repository.markCompleted(id, exported, size)
+            logEvent(service, id, task, "COMPLETE")
             service.updateNotification()
         } catch (cancel: CancellationException) {
             service.repository.updateStatus(id, TaskStatus.PAUSED, null)
@@ -398,6 +407,7 @@ object EngineTasks {
         } catch (e: SniffException) {
             Log.d(TAG, "sniff $id failed with ${e.code}")
             service.repository.updateStatus(id, TaskStatus.FAILED, e.code)
+            logEvent(service, id, task, "FAIL", e.code)
         } catch (e: java.io.IOException) {
             Log.d(TAG, "sniff $id network failure: ${e.javaClass.simpleName}: ${e.message}")
             service.repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
@@ -435,7 +445,7 @@ object EngineTasks {
                 }
             }
 
-            engine().setRateLimit(settings.downloadLimitKb, 0)
+            engine().setRateLimit(settings.downloadLimitKb, settings.downloadLimitKb)
             val active = engine().open(task.uri, torrentBytes, dir)
                 ?: throw IllegalStateException("TORRENT_NO_META")
             if (!service.hasEnoughSpace(active.totalBytes)) {
@@ -491,6 +501,7 @@ object EngineTasks {
             active.cancel()
             torrents.remove(id)
             service.repository.markCompleted(id, exported, active.totalBytes)
+            logEvent(service, id, task, "COMPLETE")
             service.updateNotification()
         } catch (cancel: CancellationException) {
             download?.pause()
@@ -499,9 +510,11 @@ object EngineTasks {
         } catch (status: HttpStatusException) {
             Log.d(TAG, "torrent $id failed with ${status.status}")
             service.repository.updateStatus(id, TaskStatus.FAILED, "HTTP_${status.status}")
+            logEvent(service, id, task, "FAIL", "HTTP_${status.status}")
         } catch (e: Exception) {
             Log.e(TAG, "torrent $id failed", e)
             service.repository.updateStatus(id, TaskStatus.FAILED, "TORRENT_FAILED")
+            logEvent(service, id, task, "FAIL", "TORRENT_FAILED")
         }
     }
 }

@@ -57,6 +57,7 @@ fun SettingsScreen(
     onMaxConcurrent: (Int) -> Unit,
     onSaveProxy: (ProxySettings) -> Unit,
     onDownloadLimit: (Int) -> Unit,
+    onExportDiagnostics: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     var showConcurrency by remember { mutableStateOf(false) }
@@ -119,6 +120,10 @@ fun SettingsScreen(
             Divider()
             SettingRow(R.drawable.ic_file, DaylPalette.Green, DaylPalette.GreenLight, "开源许可", onClick = {
                 showLicenses = true
+            }) { Arrow() }
+            Divider()
+            SettingRow(R.drawable.ic_file, DaylPalette.Green, DaylPalette.GreenLight, "导出诊断", onClick = {
+                onExportDiagnostics()
             }) { Arrow() }
         }
 

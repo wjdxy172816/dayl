@@ -46,8 +46,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CoroutineStart
+import java.util.PriorityQueue
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -59,8 +61,16 @@ class DownloadService : Service() {
 
     internal lateinit var repository: DownloadRepository
     private lateinit var settingsRepository: SettingsRepository
-    private var semaphore = Semaphore(3)
-    private var semaphoreLimit = 3
+    private data class PendingTask(val id: Long, val priority: Int, val seq: Long)
+
+    private val pending = PriorityQueue<PendingTask>(
+        compareByDescending<PendingTask> { it.priority }.thenBy { it.seq }
+    )
+    private val pendingIds = mutableSetOf<Long>()
+    private val schedulerMutex = Mutex()
+    private var activeCount = 0
+    private var activeLimit = 3
+    private var seqCounter = 0L
 
     private var currentTaskId: Long = -1
     private var currentTaskName: String = ""
@@ -88,7 +98,7 @@ class DownloadService : Service() {
             ACTION_START, ACTION_RESUME -> {
                 if (id <= 0) return START_NOT_STICKY
                 startForegroundIfNeeded()
-                launchTask(id)
+                launchTask(id, PRIORITY_MANUAL)
             }
             ACTION_PAUSE -> {
                 pauseTask(id)
@@ -108,11 +118,42 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun launchTask(id: Long) {
+    private fun launchTask(id: Long, priority: Int = PRIORITY_NORMAL) {
         if (jobs[id]?.isActive == true) return
-        val job = scope.launch {
+        scope.launch {
             val settings = settingsRepository.settings.first()
-            gateFor(settings.maxConcurrent).withPermit { runTask(id, settings) }
+            schedulerMutex.withLock {
+                if (jobs[id]?.isActive == true) return@withLock
+                if (!pendingIds.add(id)) return@withLock
+                activeLimit = settings.maxConcurrent
+                pending.add(PendingTask(id, priority, seqCounter++))
+            }
+            dispatch()
+        }
+    }
+
+    private suspend fun dispatch() {
+        while (true) {
+            val next = schedulerMutex.withLock {
+                if (activeCount >= activeLimit) return@withLock null
+                val item = pending.poll() ?: return@withLock null
+                pendingIds.remove(item.id)
+                activeCount++
+                item
+            } ?: return
+            startJob(next.id)
+        }
+    }
+
+    private fun startJob(id: Long) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val settings = settingsRepository.settings.first()
+            try {
+                runTask(id, settings)
+            } finally {
+                schedulerMutex.withLock { activeCount = (activeCount - 1).coerceAtLeast(0) }
+                dispatch()
+            }
         }
         jobs[id] = job
         job.invokeOnCompletion {
@@ -134,9 +175,11 @@ class DownloadService : Service() {
                 stopIfIdleNow()
             }
         }
+        job.start()
     }
 
     private fun pauseTask(id: Long) {
+        logEvent(id, "PAUSE")
         jobs[id]?.cancel()
         jobs.remove(id)
         scope.launch {
@@ -149,14 +192,17 @@ class DownloadService : Service() {
             val task = repository.getTask(id) ?: return@launch
             Log.d(TAG, "convert task $id name=${task.name} path=${task.filePath}")
             repository.updateStatus(id, TaskStatus.VERIFYING, null)
+            logEvent(id, "CONVERT_START")
             val result = runCatching { EngineTasks.convertToMp4(this@DownloadService, task) }
                 .onFailure { Log.w(TAG, "convert failed", it) }
                 .getOrNull()
             Log.d(TAG, "convert result: ${result?.name} ${result?.path}")
             if (result == null) {
                 repository.updateStatus(id, TaskStatus.FAILED, "CONVERT_FAILED")
+                logEvent(id, "CONVERT_FAIL", "CONVERT_FAILED")
             } else {
                 repository.updateFileInfo(id, result.name, result.path)
+                logEvent(id, "CONVERT_OK")
                 repository.markCompleted(id, result.path, task.totalBytes.coerceAtLeast(0))
             }
             updateNotification()
@@ -172,6 +218,7 @@ class DownloadService : Service() {
     }
 
     private fun deleteTask(id: Long) {
+        logEvent(id, "DELETE")
         jobs[id]?.cancel()
         jobs.remove(id)
         EngineTasks.onDelete(id)
@@ -192,19 +239,13 @@ class DownloadService : Service() {
         }
     }
 
-    private fun gateFor(limit: Int): Semaphore {
-        if (limit != semaphoreLimit) {
-            semaphore = Semaphore(limit)
-            semaphoreLimit = limit
-        }
-        return semaphore
-    }
-
     private suspend fun runTask(id: Long, settings: AppSettings) {
         val task = repository.getTask(id) ?: return
         if (task.status == TaskStatus.COMPLETED.name) return
+        logEvent(id, "START")
         if (!networkMonitor.available) {
             repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+            logEvent(id, "WAIT_NETWORK", "NETWORK_LOST")
             return
         }
 
@@ -344,6 +385,7 @@ class DownloadService : Service() {
             }
             val exportedPath = MediaStoreExporter.export(this@DownloadService, finalFile) ?: finalFile.absolutePath
             repository.markCompleted(id, exportedPath, probe.totalBytes)
+            logEvent(id, "COMPLETE")
             updateNotification()
         } catch (cancel: CancellationException) {
             repository.updateStatus(id, TaskStatus.PAUSED, null)
@@ -351,15 +393,19 @@ class DownloadService : Service() {
         } catch (status: HttpStatusException) {
             Log.d(TAG, "task $id failed with ${status.status}")
             repository.updateStatus(id, TaskStatus.FAILED, "HTTP_${status.status}")
+            logEvent(id, "FAIL", "HTTP_${status.status}")
         } catch (failure: DownloadFailure) {
             Log.d(TAG, "task $id failed with ${failure.code}")
             repository.updateStatus(id, TaskStatus.FAILED, failure.code)
+            logEvent(id, "FAIL", failure.code)
         } catch (e: java.io.IOException) {
             Log.d(TAG, "task $id failed network: ${e.message}")
             repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
+            logEvent(id, "FAIL", "NET_UNREACHABLE")
         } catch (e: Exception) {
             Log.e(TAG, "task $id failed", e)
             repository.updateStatus(id, TaskStatus.FAILED, "INTERNAL")
+            logEvent(id, "FAIL", "INTERNAL", e.message)
         }
     }
 
@@ -412,6 +458,7 @@ class DownloadService : Service() {
         val size = finalFile.length()
         val exportedPath = MediaStoreExporter.export(this, finalFile) ?: finalFile.absolutePath
         repository.markCompleted(id, exportedPath, size)
+        logEvent(id, "COMPLETE")
         updateNotification()
     }
     private class DownloadFailure(val code: String) : Exception(code)
@@ -423,6 +470,13 @@ class DownloadService : Service() {
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                 capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
         }
+
+    private fun logEvent(id: Long, kind: String, code: String? = null, message: String? = null) {
+        scope.launch {
+            val task = repository.getTask(id)
+            repository.logEvent(id, task?.name ?: "unknown", kind, code, message)
+        }
+    }
 
     internal fun hasEnoughSpace(required: Long): Boolean {
         if (required <= 0) return true
@@ -560,11 +614,14 @@ class DownloadService : Service() {
         networkPaused = false
         val settings = settingsRepository.settings.first()
         repository.tasksByStatus(TaskStatus.WAITING_NETWORK).forEach { task ->
-            if (!settings.wifiOnly || isOnWifi()) launchTask(task.id)
+            if (!settings.wifiOnly || isOnWifi()) launchTask(task.id, PRIORITY_AUTO)
         }
     }
 
     companion object {
+        private const val PRIORITY_MANUAL = 20
+        private const val PRIORITY_NORMAL = 10
+        private const val PRIORITY_AUTO = 5
         /** 供 ViewModel 判断进程里是否还有下载服务。进程死亡后自动为 false。 */
         @Volatile
         var alive: Boolean = false
