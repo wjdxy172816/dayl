@@ -8,7 +8,7 @@ Android 本地下载工具。
 | 种子 / 磁力 | `:engine-torrent` | 已实现（M2）：磁力/种子、进度、暂停删除、导出到 Download/<种子名>/ |
 | 网页嗅探 | `:engine-sniff` | 已实现（M3）：WebView 抓流、HLS 下载/AES-128/MediaMuxer 合并 |
 
-- 直链下载：有 Content-Length 时分片并发 + 断点续传；无 Content-Length（chunked）自动切换流式下载`n- 可靠性（R1）：分片字节数与 Content-Range 校验、磁盘空间预检、BT 文件名路径清洗、`.part` 原子落盘、启动清理残留 pending`n- 可靠性（R2）：HTTP 429/5xx 重试退避（尊重 Retry-After）、断网自动等待并恢复、每主机并发上限与自适应分片、断点续传不再重复探测`n- R3：下载限速（设置项，HTTP/HLS/BT 生效）、HLS 分片重试、BT 会话配置（6881 端口/DHT/LSD/连接数）、优先级调度（手动 > 普通 > 自动恢复）、诊断导出（设置 → 导出诊断）
+- 直链下载：有 Content-Length 时分片并发 + 断点续传；无 Content-Length（chunked）自动切换流式下载`n- 可靠性（R1）：分片字节数与 Content-Range 校验、磁盘空间预检、BT 文件名路径清洗、`.part` 原子落盘、启动清理残留 pending`n- 可靠性（R2）：HTTP 429/5xx 重试退避（尊重 Retry-After）、断网自动等待并恢复、每主机并发上限与自适应分片、断点续传不再重复探测`n- R3：下载限速（设置项，HTTP/HLS/BT 生效）、HLS 分片重试、BT 会话配置（6881 端口/DHT/LSD/连接数/UPnP/NAT-PMP）、优先级调度（手动 > 普通 > 自动恢复）、诊断导出（设置 → 导出诊断）
 - 站点解析（full）：常见视频站点的专用提取器，产出 `Plan`（hls / pair / direct / parts）后复用下载与 ffmpeg 合并
   - 只做「能下就下」：不登录、不选画质、不保证清晰度，拿到匿名可访问的流即可
   - 站点 A（API + DASH 双轨）：需直连，VPN 出口会被风控

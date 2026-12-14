@@ -28,6 +28,10 @@ class BtEngine {
                 settings.connectionsLimit(200)
                 settings.setEnableDht(true)
                 settings.setEnableLsd(true)
+                val upnp = org.libtorrent4j.swig.settings_pack.bool_types.enable_upnp.swigValue()
+                val natpmp = org.libtorrent4j.swig.settings_pack.bool_types.enable_natpmp.swigValue()
+                settings.setBoolean(upnp, true)
+                settings.setBoolean(natpmp, true)
                 manager.applySettings(settings)
             }
             manager.start()
