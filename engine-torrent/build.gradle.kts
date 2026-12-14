@@ -26,6 +26,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.lt4j.core)
     implementation(libs.lt4j.arm64)
-    implementation(libs.lt4j.arm)
     implementation(libs.lt4j.x86)
 }
