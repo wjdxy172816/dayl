@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayl.app.R
 import com.dayl.app.ui.model.TaskUi
+import com.dayl.app.ui.ErrorGuide
 import com.dayl.core.ui.theme.DaylPalette
 import com.dayl.core.ui.theme.NumTextStyle
 import com.dayl.engine.api.DownloadType
@@ -164,35 +165,7 @@ private fun TaskUi.metaText(): String = when (status) {
     else -> "等待网络"
 }
 
-private fun TaskUi.errorMessage(): String = when (errorLabel) {
-    "NET_UNREACHABLE" -> "网络不可达"
-    "PROXY_FAILED" -> "代理不可用"
-    "HTTP_401", "HTTP_403" -> "无权限访问"
-    "HTTP_404" -> "资源不存在"
-    "RESOURCE_CHANGED" -> "资源已变化"
-    "TOTAL_UNKNOWN" -> "服务器未返回大小"
-    "DISK_FULL" -> "磁盘空间不足"
-    "UNSUPPORTED" -> "轻量版不支持该功能"
-    "CONVERT_FAILED" -> "转换失败"
-    "YT_LOGIN_REQUIRED" -> "YouTube 需要登录/年龄限制"
-    "YT_NO_VISITOR" -> "YouTube 页面被重定向，需要同意或换网络"
-    "YT_NO_STREAM" -> "YouTube 没有可用流"
-    "YT_ERROR" -> "YouTube 拒绝了请求"
-    "BILI_NO_STREAM" -> "B 站没有可用流，可能需要登录"
-    "BILI_NO_CID" -> "B 站未取到 cid"
-    "SITE_BAD_URL" -> "无法识别的站点链接"
-    "SITE_UNSUPPORTED" -> "暂不支持的站点"
-    "SITE_NO_STREAM" -> "没有可用流"
-    "MERGE_FAILED" -> "合并失败"
-    "HTTP_412" -> "B 站风控（412），若开了 VPN 请先关闭"
-    "BILI_-404" -> "B 站风控/地区限制，检查网络出口（需直连）"
-    "BILI_-412" -> "B 站风控（412），稍后重试"
-    "YT_SABR_ONLY" -> "YouTube 只返回 SABR/加密流，当前不支持"
-    "TORRENT_FAILED" -> "种子下载失败"
-    "TORRENT_NO_META" -> "未获取到种子元数据"
-    else -> "下载失败"
-}
-
+private fun TaskUi.errorMessage(): String = ErrorGuide.of(errorLabel).title
 private fun TaskUi.metaColor(): Color = when (status) {
     TaskStatus.COMPLETED -> DaylPalette.Green
     TaskStatus.FAILED -> DaylPalette.Red

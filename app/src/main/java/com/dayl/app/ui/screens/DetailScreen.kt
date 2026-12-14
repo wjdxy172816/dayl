@@ -42,6 +42,7 @@ import com.dayl.app.ui.components.ProgressBar
 import com.dayl.app.ui.components.barTint
 import com.dayl.app.ui.components.statusVisual
 import com.dayl.app.ui.components.typeVisual
+import com.dayl.app.ui.ErrorGuide
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.core.ui.theme.DaylPalette
 import com.dayl.engine.api.TaskStatus
@@ -84,6 +85,26 @@ fun DetailScreen(
                 color = DaylPalette.Brand
             )
             Text("${status.label} · ${type.label}", fontSize = 11.5.sp, color = DaylPalette.Sub)
+            if (task.status == TaskStatus.FAILED) {
+                val guidance = ErrorGuide.of(task.errorLabel)
+                Text(
+                    guidance.title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DaylPalette.Red,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                guidance.hint?.let {
+                    Text(
+                        it,
+                        fontSize = 11.sp,
+                        color = DaylPalette.Sub,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
             Spacer(Modifier.height(14.dp))
             ProgressBar(task.progress, barTint(task.status), height = 8.dp)
         }

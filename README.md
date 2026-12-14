@@ -13,6 +13,7 @@ Android 本地下载工具。
   - 只做「能下就下」：不登录、不选画质、不保证清晰度，拿到匿名可访问的流即可
   - B 站：`view` + `playurl`，DASH 双轨，匿名一般 480P；需直连（VPN 出口会被风控）
   - 失败自愈：412/5xx 单次重试；DASH 无结果时换 `fnval` 重试；媒体走 `bilivideo` 优选 + 备用地址，候选全失败再重试一轮
+  - 失败提示聚合：所有错误码统一翻译成「问题 + 可执行建议」（如「B 站风控（412）→ 关闭 VPN/代理后重试」），列表与详情一致
   - YouTube：visionOS player 拿 `adaptiveFormats`/`hlsManifestUrl`；需代理网络
 
 ## 合规
