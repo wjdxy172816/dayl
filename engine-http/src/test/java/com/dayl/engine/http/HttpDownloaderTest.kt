@@ -178,4 +178,85 @@ class HttpDownloaderTest {
             file.delete()
         }
     }
+
+    @Test
+    fun retriesOn429ThenSucceeds() = runBlocking {
+        val payload = ByteArray(4096) { it.toByte() }
+        var attempts = 0
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/retry") { exchange ->
+            if ("HEAD".equals(exchange.requestMethod, ignoreCase = true)) {
+                exchange.sendResponseHeaders(405, -1)
+                exchange.close()
+                return@createContext
+            }
+            attempts++
+            if (attempts == 1) {
+                exchange.responseHeaders.add("Retry-After", "0")
+                exchange.sendResponseHeaders(429, -1)
+                exchange.close()
+                return@createContext
+            }
+            val range = exchange.requestHeaders.getFirst("Range")
+            val start = range?.substringAfter("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0L
+            val end = range?.substringAfter('-')?.toLongOrNull() ?: (payload.size - 1L)
+            val body = payload.copyOfRange(start.toInt(), (end + 1).toInt())
+            exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${payload.size}")
+            exchange.sendResponseHeaders(206, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        http.start()
+
+        val file = Files.createTempFile("dayl-retry", ".bin").toFile()
+        try {
+            val events = HttpDownloader().download(
+                url = "http://127.0.0.1:${http.address.port}/retry",
+                file = file,
+                total = payload.size.toLong(),
+                etag = null,
+                lastModified = null,
+                segments = listOf(SegmentPlan(0, 0, payload.size - 1L))
+            ).toList()
+
+            assertTrue("429 后应重试成功", events.any { it is DownloadEvent.Completed })
+            assertTrue(payload.contentEquals(file.readBytes()))
+        } finally {
+            http.stop(0)
+            file.delete()
+        }
+    }
+
+    @Test
+    fun givesUpAfterRetriesOn503() = runBlocking {
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/down") { exchange ->
+            if ("HEAD".equals(exchange.requestMethod, ignoreCase = true)) {
+                exchange.sendResponseHeaders(405, -1)
+                exchange.close()
+                return@createContext
+            }
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        http.start()
+
+        val file = Files.createTempFile("dayl-503", ".bin").toFile()
+        try {
+            val events = HttpDownloader().download(
+                url = "http://127.0.0.1:${http.address.port}/down",
+                file = file,
+                total = 4096,
+                etag = null,
+                lastModified = null,
+                segments = listOf(SegmentPlan(0, 0, 4095))
+            ).toList()
+
+            val failure = events.filterIsInstance<DownloadEvent.Failed>().firstOrNull()
+            assertTrue("应失败", failure != null)
+            assertEquals("HTTP_503", failure!!.code)
+        } finally {
+            http.stop(0)
+            file.delete()
+        }
+    }
 }

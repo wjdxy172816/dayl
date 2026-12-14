@@ -14,6 +14,8 @@ class DownloadRepository(private val dao: DownloadDao) {
 
     suspend fun getTask(id: Long): TaskEntity? = dao.getTask(id)
 
+    suspend fun tasksByStatus(status: TaskStatus): List<TaskEntity> = dao.tasksByStatus(status.name)
+
     suspend fun createTask(uri: String, name: String, type: DownloadType, headersJson: String = "{}"): Long {
         val id = stableId(uri)
         val now = System.currentTimeMillis()
@@ -41,8 +43,8 @@ class DownloadRepository(private val dao: DownloadDao) {
     suspend fun markCompleted(id: Long, path: String, total: Long) =
         dao.markCompleted(id, path, total, System.currentTimeMillis())
 
-    suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long) =
-        dao.updateMeta(id, etag, lastModified, total, System.currentTimeMillis())
+    suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long, supportsRanges: Boolean = true) =
+        dao.updateMeta(id, etag, lastModified, total, supportsRanges, System.currentTimeMillis())
 
     suspend fun updateFiles(id: Long, filesJson: String) =
         dao.updateFiles(id, filesJson, System.currentTimeMillis())

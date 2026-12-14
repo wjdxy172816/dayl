@@ -22,12 +22,14 @@ import com.dayl.app.R
 import com.dayl.app.engine.EngineTasks
 import com.dayl.app.export.MediaStoreExporter
 import com.dayl.app.net.HttpClients
+import com.dayl.app.net.NetworkMonitor
 import com.dayl.core.db.SegmentEntity
 import com.dayl.core.db.TaskEntity
 import com.dayl.core.repo.DownloadRepository
 import com.dayl.core.settings.AppSettings
 import com.dayl.core.settings.SettingsRepository
 import com.dayl.engine.api.DownloadType
+import com.dayl.engine.api.TaskPolicy
 import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.DownloadEvent
@@ -63,12 +65,20 @@ class DownloadService : Service() {
     private var currentTaskId: Long = -1
     private var currentTaskName: String = ""
 
+    private lateinit var networkMonitor: NetworkMonitor
+    @Volatile private var networkPaused = false
+
     override fun onCreate() {
         super.onCreate()
         alive = true
         val container = (application as DaylApplication).container
         repository = container.repository
         settingsRepository = container.settings
+        networkMonitor = NetworkMonitor(this).apply {
+            onLost = { scope.launch { pauseForNetworkLoss() } }
+            onAvailable = { scope.launch { resumeAfterNetwork() } }
+            start()
+        }
         createChannel()
     }
 
@@ -112,8 +122,17 @@ class DownloadService : Service() {
                 currentTaskId = -1
                 currentTaskName = ""
             }
-            updateNotification()
-            stopIfIdle()
+            scope.launch {
+                if (networkPaused) {
+                    val current = repository.getTask(id)
+                    if (current != null && current.status in setOf(TaskStatus.PAUSED.name, TaskStatus.FAILED.name)) {
+                        Log.d(TAG, "network lost, task $id -> WAITING_NETWORK")
+                        repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+                    }
+                }
+                updateNotification()
+                stopIfIdleNow()
+            }
         }
     }
 
@@ -184,6 +203,10 @@ class DownloadService : Service() {
     private suspend fun runTask(id: Long, settings: AppSettings) {
         val task = repository.getTask(id) ?: return
         if (task.status == TaskStatus.COMPLETED.name) return
+        if (!networkMonitor.available) {
+            repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
+            return
+        }
 
         currentTaskId = id
         currentTaskName = task.name
@@ -219,8 +242,23 @@ class DownloadService : Service() {
         }
 
         try {
-            val downloader = HttpDownloader(HttpClients.build(settings.proxy))
-            val probe = downloader.probe(task.uri)
+            val downloader = HttpDownloader(HttpClients.build(settings.proxy), policy = TaskPolicy.Default)
+
+            val finalFile = task.filePath?.takeIf { !it.startsWith("content://") }?.let { File(it) }
+                ?: defaultFile(task)
+            val file = File(finalFile.path + ".part")
+
+            // 任务表已有 probe 结果且分片/临时文件都在时，恢复不再重新探测
+            val savedSegments = repository.getSegments(id)
+            val canResume = savedSegments.isNotEmpty() && file.exists() &&
+                task.totalBytes > 0 && task.supportsRanges
+            val probe = if (canResume) {
+                Log.d(TAG, "resume task $id without probe")
+                ProbeResult(task.totalBytes, true, task.etag, task.lastModified)
+            } else {
+                downloader.probe(task.uri)
+            }
+
             if (probe.totalBytes <= 0) {
                 runStreamingDownload(id, task, downloader, probe)
                 return
@@ -231,11 +269,8 @@ class DownloadService : Service() {
                 return
             }
 
-            val finalFile = task.filePath?.takeIf { !it.startsWith("content://") }?.let { File(it) }
-                ?: defaultFile(task)
-            val file = File(finalFile.path + ".part")
-            val changed = task.etag != null && probe.etag != null && task.etag != probe.etag
-            var segments = if (changed) emptyList() else repository.getSegments(id)
+            val changed = !canResume && task.etag != null && probe.etag != null && task.etag != probe.etag
+            var segments = if (canResume) savedSegments else repository.getSegments(id)
 
             if (changed) {
                 file.delete()
@@ -257,7 +292,7 @@ class DownloadService : Service() {
                 repository.saveSegments(id, segments)
             }
 
-            repository.updateMeta(id, probe.etag ?: task.etag, probe.lastModified ?: task.lastModified, probe.totalBytes)
+            repository.updateMeta(id, probe.etag ?: task.etag, probe.lastModified ?: task.lastModified, probe.totalBytes, probe.supportsRanges)
             repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
 
             val plans = segments.map { it.toPlan() }
@@ -380,12 +415,13 @@ class DownloadService : Service() {
     }
     private class DownloadFailure(val code: String) : Exception(code)
 
-    internal fun isOnWifi(): Boolean {
-        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
-        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-    }
+    internal fun isOnWifi(): Boolean =
+        if (::networkMonitor.isInitialized) networkMonitor.onWifi else {
+            val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+            val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }
 
     internal fun hasEnoughSpace(required: Long): Boolean {
         if (required <= 0) return true
@@ -411,16 +447,26 @@ class DownloadService : Service() {
     }
 
     private fun stopIfIdle() {
-        if (jobs.isEmpty()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                stopForeground(true)
-            }
-            stopSelf()
-        }
+        scope.launch { stopIfIdleNow() }
     }
 
+    private suspend fun stopIfIdleNow() {
+        if (jobs.isNotEmpty()) return
+        // 有等待网络的任务时保持服务存活，网络恢复后才能自动续传
+        val waiting = runCatching {
+            repository.tasksByStatus(TaskStatus.WAITING_NETWORK).isNotEmpty()
+        }.getOrDefault(false)
+        if (waiting) {
+            Log.d(TAG, "stopIfIdle: waiting tasks, keep service")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            stopForeground(true)
+        }
+        stopSelf()
+    }
     internal fun updateNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager != null && jobs.isNotEmpty()) {
@@ -497,8 +543,24 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         alive = false
+        runCatching { networkMonitor.stop() }
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun pauseForNetworkLoss() {
+        Log.d(TAG, "network lost, pausing ${jobs.size} task(s)")
+        networkPaused = true
+        jobs.keys.toList().forEach { id -> jobs[id]?.cancel() }
+    }
+
+    private suspend fun resumeAfterNetwork() {
+        Log.d(TAG, "network available, resume check")
+        networkPaused = false
+        val settings = settingsRepository.settings.first()
+        repository.tasksByStatus(TaskStatus.WAITING_NETWORK).forEach { task ->
+            if (!settings.wifiOnly || isOnWifi()) launchTask(task.id)
+        }
     }
 
     companion object {

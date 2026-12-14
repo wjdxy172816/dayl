@@ -14,6 +14,9 @@ interface DownloadDao {
     @Query("SELECT * FROM download_task WHERE id = :id")
     suspend fun getTask(id: Long): TaskEntity?
 
+    @Query("SELECT * FROM download_task WHERE status = :status")
+    suspend fun tasksByStatus(status: String): List<TaskEntity>
+
     @Upsert
     suspend fun upsertTask(task: TaskEntity)
 
@@ -26,8 +29,8 @@ interface DownloadDao {
     @Query("UPDATE download_task SET filePath = :path, totalBytes = :total, downloadedBytes = :total, status = 'COMPLETED', speedBps = 0, etaSeconds = 0, updatedAt = :ts WHERE id = :id")
     suspend fun markCompleted(id: Long, path: String, total: Long, ts: Long)
 
-    @Query("UPDATE download_task SET etag = :etag, lastModified = :lastModified, totalBytes = :total, updatedAt = :ts WHERE id = :id")
-    suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long, ts: Long)
+    @Query("UPDATE download_task SET etag = :etag, lastModified = :lastModified, totalBytes = :total, supportsRanges = :supportsRanges, updatedAt = :ts WHERE id = :id")
+    suspend fun updateMeta(id: Long, etag: String?, lastModified: String?, total: Long, supportsRanges: Boolean, ts: Long)
 
     @Query("UPDATE download_task SET filesJson = :files, updatedAt = :ts WHERE id = :id")
     suspend fun updateFiles(id: Long, files: String, ts: Long)
