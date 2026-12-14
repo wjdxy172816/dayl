@@ -9,7 +9,7 @@
 | `full` | 直链下载、BT/磁力、网页 HLS 嗅探 | — |
 | `base` | 仅直链下载 | BT/磁力引擎、HLS 引擎、嗅探页面 |
 
-`base` 的隔离是构建级隔离：`libtorrent4j.so` 不打包，dex 中不存在 `BtEngine` / `HlsDownloader` / `SniffScreen` 等符号。
+`base` 的隔离是构建级隔离：`libtorrent4j.so`、ffmpeg 相关 so 不打包，dex 中不存在 `BtEngine` / `HlsDownloader` / `SniffScreen` 等符号。ABI 仅保留 arm64-v8a 与 x86_64（ffmpeg-kit-min 无 armeabi-v7a）。
 
 明确不做的事：
 
@@ -49,6 +49,8 @@ Android 10+ 通过 MediaStore 写入系统下载目录，不申请全盘存储�
 | libtorrent（原生库，静态打进 .so） | 2.1.x | BSD-3-Clause | 仅 full：BT/磁力 |
 | OpenSSL（静态链接进 libtorrent4j.so，已检出 `OpenSSL 3.4` 符号） | 3.4.x | Apache-2.0 | 仅 full：BT/磁力 |
 | Boost（已检出 `boost::` 符号，静态链接） | — | BSL-1.0 | 仅 full：BT/磁力 |
+| ffmpeg-kit-min（`dev.ffmpegkit-maintained`） | 8.1.9 | LGPL-3.0 | 仅 full：HLS 合并 |
+| FFmpeg（随 ffmpeg-kit-min 打包） | 8.x | LGPL-2.1 及以后 | 仅 full：HLS 合并 |
 | OkHttp | 5.5.1 | Apache-2.0 | 直链、嗅探分片、代理 |
 | Okio | 3.x | Apache-2.0 | 同上（OkHttp 依赖） |
 | AndroidX / Jetpack Compose / Room / DataStore / Lifecycle | BOM 2026.12.00 等 | Apache-2.0 | 全部版本 |
@@ -63,11 +65,11 @@ Android 平台 API（WebView、MediaExtractor、MediaMuxer、MediaStore、Notifi
 - **MIT（libtorrent4j）**：保留版权声明与许可声明。
 - **BSD-3（libtorrent）**：保留版权声明、三条款与免责声明；不得用作者名义背书。
 - **OpenSSL**：附对应版本许可证全文。
-- 全项目**不含 GPL/LGPL 组件**（未引入 ffmpeg；TS→MP4 用系统 MediaMuxer）。
+- 不含 GPL 组件；**含 LGPL-3.0**（ffmpeg-kit-min + FFmpeg）。对外分发时需提供对应源码或可重新链接方式，详见 `docs/THIRD_PARTY_LICENSES.txt` 第 5 节。
 
 许可全文见 `docs/THIRD_PARTY_LICENSES.txt`，应用内入口：设置 → 开源许可（读取 `assets/third_party_licenses.txt`）。`base` 版本只包含 Apache-2.0 组件，`full` 额外包含 libtorrent4j(MIT)、libtorrent(BSD-3)、OpenSSL 3.4 与 Boost(BSL-1.0)。
 
-M3 的 TS→MP4 合并使用系统 `MediaExtractor` / `MediaMuxer`，不引入 ffmpeg，因此没有 GPL/LGPL 传递问题。
+M3 的合并优先使用 ffmpeg（LGPL 构建），系统 `MediaExtractor` / `MediaMuxer` 作为回退路径。
 
 发布 APK 时应同时提供本文件的副本或应用内「关于 → 开源许可」页面。
 

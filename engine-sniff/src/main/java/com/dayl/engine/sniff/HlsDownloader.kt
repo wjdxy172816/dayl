@@ -99,21 +99,33 @@ class HlsDownloader(
 
         onPhase("MERGING")
 
-        val merged = File(dir, if (fmp4) "merged.mp4" else "merged.ts")
-        merged.outputStream().use { output ->
-            initFile?.inputStream()?.use { it.copyTo(output) }
-            parts.forEach { part -> part.inputStream().use { it.copyTo(output) } }
+        val output = File(dir, "${safeName(url)}.mp4")
+        var ok = false
+
+        if (fmp4) {
+            val merged = File(dir, "merged.mp4")
+            merged.outputStream().use { out ->
+                initFile?.inputStream()?.use { it.copyTo(out) }
+                parts.forEach { part -> part.inputStream().use { it.copyTo(out) } }
+            }
+            ok = FfmpegMerger.remux(merged, output)
+            if (!ok && merged.renameTo(output)) ok = true
+            if (merged.exists()) merged.delete()
+        } else {
+            ok = FfmpegMerger.mergeTs(parts, dir, output)
+            if (!ok) {
+                val merged = File(dir, "merged.ts")
+                merged.outputStream().use { out ->
+                    parts.forEach { part -> part.inputStream().use { it.copyTo(out) } }
+                }
+                ok = runCatching { muxTs(merged, output) }.isSuccess
+                if (merged.exists()) merged.delete()
+            }
         }
 
-        val output = File(dir, "${safeName(url)}.mp4")
-        if (fmp4) {
-            merged.renameTo(output)
-        } else {
-            muxTs(merged, output)
-        }
+        if (!ok) throw SniffException("MERGE_FAILED")
         initFile?.delete()
         parts.forEach { it.delete() }
-        if (merged.exists()) merged.delete()
         output
     }
 
