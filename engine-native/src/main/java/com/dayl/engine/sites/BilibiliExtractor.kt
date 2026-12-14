@@ -31,7 +31,7 @@ object BilibiliExtractor {
 
         val view = fetchJson(client, viewUrl, referer = "https://www.bilibili.com/")
         if (view.optInt("code") != 0) {
-            throw SiteException("BILI_${view.optInt("code")}", view.optString("message").ifBlank { "B 站接口返回错误" })
+            throw SiteException("BILI_${view.optInt("code")}", view.optString("message").ifBlank { "站点接口返回错误" })
         }
 
         val data = view.getJSONObject("data")

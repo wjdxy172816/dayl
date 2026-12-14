@@ -88,7 +88,7 @@ fun NewTaskScreen(
                     DownloadType.HTTP -> { val v = typeVisual(DownloadType.HTTP); Chip("HTTP/HTTPS 直链", v.fg, v.bg) }
                     DownloadType.TORRENT -> { val v = typeVisual(DownloadType.TORRENT); Chip("BT / 磁力 · M2", v.fg, v.bg) }
                     DownloadType.SNIFF -> { val v = typeVisual(DownloadType.SNIFF); Chip("视频流 · 走嗅探", v.fg, v.bg) }
-                    DownloadType.NATIVE -> { val v = typeVisual(DownloadType.NATIVE); Chip("站点解析 · YouTube/B 站", v.fg, v.bg) }
+                    DownloadType.NATIVE -> { val v = typeVisual(DownloadType.NATIVE); Chip("站点解析 · 视频页面", v.fg, v.bg) }
                     null -> {
                         Chip("无法识别的链接", DaylPalette.Red, DaylPalette.RedLight)
                         Text("请检查链接格式", fontSize = 11.5.sp, color = DaylPalette.Red)
