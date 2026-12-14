@@ -11,6 +11,7 @@ package com.dayl.engine.api
 enum class TaskStatus {
     WAITING,
     WAITING_NETWORK,
+    PARSING,
     DOWNLOADING,
     PAUSED,
     VERIFYING,

@@ -56,6 +56,7 @@ data class StatusVisual(val label: String, val fg: Color, val bg: Color)
 fun statusVisual(status: TaskStatus): StatusVisual = when (status) {
     TaskStatus.WAITING -> StatusVisual("等待", DaylPalette.Sub, Color(0xFFEEF1F5))
     TaskStatus.WAITING_NETWORK -> StatusVisual("等待网络", DaylPalette.Sub, Color(0xFFEEF1F5))
+    TaskStatus.PARSING -> StatusVisual("解析中", DaylPalette.Brand, DaylPalette.BrandLight)
     TaskStatus.DOWNLOADING -> StatusVisual("下载中", DaylPalette.Brand, DaylPalette.BrandLight)
     TaskStatus.PAUSED -> StatusVisual("已暂停", DaylPalette.Amber, DaylPalette.AmberLight)
     TaskStatus.VERIFYING -> StatusVisual("校验中", DaylPalette.Bt, DaylPalette.BtLight)
@@ -64,7 +65,7 @@ fun statusVisual(status: TaskStatus): StatusVisual = when (status) {
 }
 
 fun barTint(status: TaskStatus): Color = when (status) {
-    TaskStatus.DOWNLOADING -> DaylPalette.Brand
+    TaskStatus.PARSING, TaskStatus.DOWNLOADING -> DaylPalette.Brand
     TaskStatus.VERIFYING -> DaylPalette.Bt
     TaskStatus.FAILED -> DaylPalette.Red
     else -> DaylPalette.GreenBright
@@ -148,6 +149,7 @@ fun MiniButton(
 }
 
 private fun TaskUi.metaText(): String = when (status) {
+    TaskStatus.PARSING -> "正在解析站点地址…"
     TaskStatus.DOWNLOADING -> when {
         sizeUnknown -> "已下载 $downloadedLabel · $speedLabel"
         speedLabel.isBlank() -> "已下载 $downloadedLabel / $sizeLabel"
@@ -182,7 +184,10 @@ private fun TaskUi.errorMessage(): String = when (errorLabel) {
     "SITE_UNSUPPORTED" -> "暂不支持的站点"
     "SITE_NO_STREAM" -> "没有可用流"
     "MERGE_FAILED" -> "合并失败"
-    "HTTP_412" -> "B 站风控拦截（412），稍后重试"
+    "HTTP_412" -> "B 站风控（412），若开了 VPN 请先关闭"
+    "BILI_-404" -> "B 站风控/地区限制，检查网络出口（需直连）"
+    "BILI_-412" -> "B 站风控（412），稍后重试"
+    "YT_SABR_ONLY" -> "YouTube 只返回 SABR/加密流，当前不支持"
     "TORRENT_FAILED" -> "种子下载失败"
     "TORRENT_NO_META" -> "未获取到种子元数据"
     else -> "下载失败"
@@ -257,7 +262,7 @@ fun TaskCard(
             Chip(type.label, status.fg, status.bg)
             Spacer(Modifier.weight(1f))
             when (task.status) {
-                TaskStatus.DOWNLOADING -> MiniButton("暂停", R.drawable.ic_pause, onClick = onToggle)
+                TaskStatus.PARSING, TaskStatus.DOWNLOADING -> MiniButton("暂停", R.drawable.ic_pause, onClick = onToggle)
                 TaskStatus.PAUSED, TaskStatus.WAITING, TaskStatus.FAILED, TaskStatus.WAITING_NETWORK ->
                     MiniButton("继续", R.drawable.ic_play, primary = true, onClick = onToggle)
                 TaskStatus.VERIFYING -> MiniButton("校验中", R.drawable.ic_check, enabled = false) {}

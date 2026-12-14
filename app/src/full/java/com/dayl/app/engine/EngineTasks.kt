@@ -68,13 +68,15 @@ object EngineTasks {
         }
 
         try {
-            service.repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
+            service.repository.updateStatus(id, TaskStatus.PARSING, null)
 
             val proxy = settings.proxy
             val proxyHost = proxy.host.takeIf { proxy.enabled && it.isNotBlank() }
             val proxyPort = if (proxy.enabled) proxy.port else 0
             val plan = NativeExtractors.extract(task.uri, proxyHost, proxyPort)
+            Log.d(TAG, "native plan site=${plan.site} kind=${plan.kind} quality=${plan.quality} title=${plan.title}")
             service.repository.updateName(id, plan.title)
+            service.repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
 
             val dir = File(service.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: service.filesDir, "native/$id")
             dir.mkdirs()
@@ -111,9 +113,15 @@ object EngineTasks {
                 "pair" -> {
                     val video = File(dir, "video.m4s")
                     val audio = File(dir, "audio.m4s")
-                    downloadFile(service, id, client, plan.videoUrl, headers, video)
+                    downloadFirst(
+                        service, id, client,
+                        plan.videoUrls.ifEmpty { listOf(plan.videoUrl) }, headers, video
+                    )
                     if (plan.audioUrl.isNotBlank()) {
-                        downloadFile(service, id, client, plan.audioUrl, headers, audio)
+                        downloadFirst(
+                            service, id, client,
+                            plan.audioUrls.ifEmpty { listOf(plan.audioUrl) }, headers, audio
+                        )
                     }
                     val ok = if (plan.audioUrl.isNotBlank()) {
                         FfmpegMerger.mergePair(video, audio, output)
@@ -164,6 +172,27 @@ object EngineTasks {
             Log.e(TAG, "native $id failed", e)
             service.repository.updateStatus(id, TaskStatus.FAILED, "INTERNAL")
         }
+    }
+
+    private suspend fun downloadFirst(
+        service: DownloadService,
+        id: Long,
+        client: okhttp3.OkHttpClient,
+        urls: List<String>,
+        headers: Map<String, String>,
+        target: File
+    ) {
+        var lastError: Exception? = null
+        urls.filter { it.isNotBlank() }.forEach { url ->
+            try {
+                downloadFile(service, id, client, url, headers, target)
+                return
+            } catch (e: Exception) {
+                lastError = e
+                target.delete()
+            }
+        }
+        throw lastError ?: SiteException("SITE_NO_STREAM", "没有可下载地址")
     }
 
     private suspend fun downloadFile(

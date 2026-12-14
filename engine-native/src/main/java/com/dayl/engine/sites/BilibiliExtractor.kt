@@ -60,13 +60,15 @@ object BilibiliExtractor {
         if (dash != null) {
             val video = pickVideo(dash)
             val audio = pickAudio(dash)
-            if (video.isBlank()) throw SiteException("BILI_NO_STREAM", "没有可用的视频轨")
+            if (video.isEmpty()) throw SiteException("BILI_NO_STREAM", "没有可用的视频轨")
             return@withContext Plan(
                 site = "bilibili",
                 title = title,
                 kind = "pair",
-                videoUrl = video,
-                audioUrl = audio,
+                videoUrl = video.first(),
+                videoUrls = video,
+                audioUrl = audio.firstOrNull().orEmpty(),
+                audioUrls = audio,
                 referer = referer,
                 userAgent = NativeConfig.CHROME_UA,
                 cookies = WebViewCookieJar.cookieHeader("https://www.bilibili.com"),
@@ -94,8 +96,8 @@ object BilibiliExtractor {
         throw SiteException("BILI_NO_STREAM", "既没有 dash 也没有 durl，可能需要登录")
     }
 
-    private fun pickVideo(dash: JSONObject): String {
-        val videos = dash.optJSONArray("video") ?: return ""
+    private fun pickVideo(dash: JSONObject): List<String> {
+        val videos = dash.optJSONArray("video") ?: return emptyList()
         var best: JSONObject? = null
         var bestId = -1
         var bestCode = Int.MAX_VALUE
@@ -110,11 +112,11 @@ object BilibiliExtractor {
                 best = item
             }
         }
-        return best?.let { it.optString("baseUrl").ifBlank { it.optString("base_url") } }.orEmpty()
+        return best?.let { urlsOf(it) }.orEmpty()
     }
 
-    private fun pickAudio(dash: JSONObject): String {
-        val audios = dash.optJSONArray("audio") ?: return ""
+    private fun pickAudio(dash: JSONObject): List<String> {
+        val audios = dash.optJSONArray("audio") ?: return emptyList()
         var best: JSONObject? = null
         var bestId = -1
         for (i in 0 until audios.length()) {
@@ -122,7 +124,28 @@ object BilibiliExtractor {
             val id = item.optInt("id")
             if (id > bestId) { bestId = id; best = item }
         }
-        return best?.let { it.optString("baseUrl").ifBlank { it.optString("base_url") } }.orEmpty()
+        return best?.let { urlsOf(it) }.orEmpty()
+    }
+
+    /** 收集 baseUrl / base_url / backup_url，并把 bilivideo 直连域名排到前面，避开 PCDN 节点。 */
+    private fun urlsOf(item: JSONObject): List<String> {
+        val list = mutableListOf<String>()
+        item.optString("baseUrl").takeIf { it.isNotBlank() }?.let { list.add(it) }
+        item.optString("base_url").takeIf { it.isNotBlank() }?.let { list.add(it) }
+        item.optJSONArray("backupUrl")?.let { array ->
+            for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let { list.add(it) }
+        }
+        item.optJSONArray("backup_url")?.let { array ->
+            for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let { list.add(it) }
+        }
+        return list.distinct().sortedByDescending { url ->
+            when {
+                url.contains("bilivideo.com") -> 3
+                url.contains("bilivideo.cn") -> 2
+                url.contains("mcdn") || url.contains("mountaintoys") || url.contains("szbdyd") -> 0
+                else -> 1
+            }
+        }
     }
 
     private fun warmUp(client: OkHttpClient, bvid: String?, aid: String?) {

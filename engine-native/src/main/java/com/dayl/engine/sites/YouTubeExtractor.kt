@@ -122,6 +122,10 @@ object YouTubeExtractor {
             )
         }
 
+        if (bestVideo.isBlank() && hls.isBlank() && streaming.optString("serverAbrStreamingUrl").isNotBlank()) {
+            throw SiteException("YT_SABR_ONLY", "YouTube 只返回了 SABR 流")
+        }
+
         if (hls.isNotBlank()) {
             return@withContext Plan(
                 site = "youtube",

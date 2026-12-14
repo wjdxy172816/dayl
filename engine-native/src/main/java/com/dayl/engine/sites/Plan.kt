@@ -15,6 +15,8 @@ data class Plan(
     val url: String = "",
     val videoUrl: String = "",
     val audioUrl: String = "",
+    val videoUrls: List<String> = emptyList(),
+    val audioUrls: List<String> = emptyList(),
     val partUrls: List<String> = emptyList(),
     val referer: String,
     val userAgent: String,
