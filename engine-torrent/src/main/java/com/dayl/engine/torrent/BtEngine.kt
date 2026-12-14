@@ -50,6 +50,9 @@ class BtEngine {
         val totalBytes: Long get() = info.totalSize()
 
         fun doneBytes(): Long = handle.status().totalWantedDone()
+
+        /** 当前选中文件的总字节数；与 doneBytes 同口径，用于进度。 */
+        fun wantedBytes(): Long = handle.status().totalWanted()
         fun speedBps(): Long = handle.status().downloadRate().toLong()
         fun isFinished(): Boolean = handle.status().let { it.isFinished || it.isSeeding }
 

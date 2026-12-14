@@ -149,7 +149,6 @@ object EngineTasks {
                 ?: throw IllegalStateException("TORRENT_NO_META")
             download = active
             torrents[id] = active
-            service.repository.updateMeta(id, null, null, active.totalBytes)
 
             val files = active.files()
             val filesJson = JSONArray().apply {
@@ -164,13 +163,15 @@ object EngineTasks {
                 (0 until array.length()).map { array.getInt(it) }.toSet()
             }.getOrDefault(emptySet())
             active.applySelection(selected)
+            val initialTotal = active.wantedBytes().takeIf { it > 0 } ?: active.totalBytes
+            service.repository.updateMeta(id, null, null, initialTotal)
 
             var lastPersist = 0L
             var lastNotify = 0L
             while (true) {
                 delay(500)
                 val now = SystemClock.elapsedRealtime()
-                val total = active.totalBytes
+                val total = active.wantedBytes().takeIf { it > 0 } ?: active.totalBytes
                 val done = active.doneBytes()
                 val speed = active.speedBps()
                 val eta = if (speed > 0) (total - done).coerceAtLeast(0) / speed else 0
@@ -187,7 +188,8 @@ object EngineTasks {
                 if (active.isFinished()) break
             }
 
-            service.repository.updateProgress(id, active.totalBytes, active.totalBytes, 0, 0)
+            val finalWanted = active.wantedBytes().takeIf { it > 0 } ?: active.totalBytes
+            service.repository.updateProgress(id, finalWanted, finalWanted, 0, 0)
             service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
             val exported = MediaStoreExporter.exportDirectory(service, dir, active.name) ?: dir.absolutePath
             active.cancel()
