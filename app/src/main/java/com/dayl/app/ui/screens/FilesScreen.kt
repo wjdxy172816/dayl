@@ -1,6 +1,8 @@
 package com.dayl.app.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +34,13 @@ import com.dayl.app.ui.components.EmptyState
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.core.ui.theme.DaylPalette
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(
     tasks: List<TaskUi>,
     onOpen: (TaskUi) -> Unit,
-    onConvert: (Long) -> Unit
+    onConvert: (Long) -> Unit,
+    onLongPress: (TaskUi) -> Unit
 ) {
     val done = tasks.filter { it.isCompleted }
 
@@ -67,6 +71,7 @@ fun FilesScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .background(DaylPalette.Card)
                         .border(1.dp, DaylPalette.Line, RoundedCornerShape(12.dp))
+                        .combinedClickable(onClick = {}, onLongClick = { onLongPress(task) })
                         .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)

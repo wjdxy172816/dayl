@@ -116,6 +116,7 @@ fun DaylApp(viewModel: AppViewModel) {
     }
     var pendingOpen by remember { mutableStateOf<TaskUi?>(null) }
     var previewImage by remember { mutableStateOf<String?>(null) }
+    var pendingFileDelete by remember { mutableStateOf<TaskUi?>(null) }
     val openFile: (TaskUi) -> Unit = { task -> pendingOpen = task }
     val pickTorrent = {
         torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream"))
@@ -167,7 +168,8 @@ fun DaylApp(viewModel: AppViewModel) {
                         val result = TaskOpener.open(context, task.filePath)
                         if (result == OpenResult.MISSING) toast("文件不存在或已被清理")
                     },
-                    onConvert = { viewModel.convertToMp4(it) }
+                    onConvert = { viewModel.convertToMp4(it) },
+                    onLongPress = { pendingFileDelete = it }
                 )
                         else -> SettingsScreen(
                             settings = settings,
@@ -275,6 +277,33 @@ fun DaylApp(viewModel: AppViewModel) {
                 }
             )
         }
+        pendingFileDelete?.let { task ->
+            val absolute = TaskOpener.absolutePath(context, task.filePath)
+            AlertDialog(
+                onDismissRequest = { pendingFileDelete = null },
+                title = { Text("删除文件？") },
+                text = {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(task.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink)
+                        Spacer(Modifier.height(6.dp))
+                        Text("路径：$absolute", fontSize = 11.5.sp, color = DaylPalette.Sub)
+                        Spacer(Modifier.height(4.dp))
+                        Text("删除后文件将从下载目录移除，此操作不可撤销。", fontSize = 11.5.sp, color = DaylPalette.Sub)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.delete(task.id)
+                        pendingFileDelete = null
+                        toast("已删除")
+                    }) { Text("删除", color = DaylPalette.Red) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingFileDelete = null }) { Text("取消") }
+                }
+            )
+        }
+
         previewImage?.let { path ->
             ImagePreviewScreen(path = path, onClose = { previewImage = null })
         }

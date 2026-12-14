@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -33,6 +34,28 @@ object TaskOpener {
             .setDataAndType(uri, mimeOf(file.name))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return launch(context, intent)
+    }
+
+    /** 尽量解析出真实绝对路径（content:// 查 MediaStore 的 relative_path + display_name）。 */
+    fun absolutePath(context: Context, path: String?): String {
+        if (path.isNullOrBlank()) return ""
+        if (path.startsWith("content://")) {
+            val resolved = runCatching {
+                context.contentResolver.query(
+                    Uri.parse(path),
+                    arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME),
+                    null, null, null
+                )?.use {
+                    if (it.moveToFirst()) {
+                        val relative = it.getString(0) ?: ""
+                        val name = it.getString(1) ?: ""
+                        "/storage/emulated/0/$relative$name"
+                    } else null
+                }
+            }.getOrNull()
+            return resolved ?: path
+        }
+        return resolve(path).absolutePath
     }
 
     fun displayPath(path: String?): String {

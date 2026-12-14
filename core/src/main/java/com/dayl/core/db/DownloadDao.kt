@@ -38,6 +38,9 @@ interface DownloadDao {
     @Query("UPDATE download_task SET name = :name, filePath = :path, updatedAt = :ts WHERE id = :id")
     suspend fun updateFileInfo(id: Long, name: String, path: String, ts: Long)
 
+    @Query("UPDATE download_task SET totalBytes = :total, updatedAt = :ts WHERE id = :id")
+    suspend fun updateTotalBytes(id: Long, total: Long, ts: Long)
+
     @Query("UPDATE download_task SET status = 'PAUSED', speedBps = 0 WHERE status IN ('WAITING', 'DOWNLOADING', 'VERIFYING')")
     suspend fun markInterrupted()
 

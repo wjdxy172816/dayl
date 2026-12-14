@@ -11,6 +11,7 @@ import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.net.Uri
 import android.os.Environment
 import android.os.IBinder
 import android.os.SystemClock
@@ -84,8 +85,8 @@ class DownloadService : Service() {
                 stopIfIdle()
             }
             ACTION_DELETE -> {
+                startForegroundIfNeeded()
                 deleteTask(id)
-                stopIfIdle()
             }
             ACTION_CONVERT_MP4 -> {
                 if (id <= 0) return START_NOT_STICKY
@@ -157,11 +158,17 @@ class DownloadService : Service() {
         EngineTasks.onDelete(id)
         scope.launch {
             repository.getTask(id)?.filePath?.let { path ->
-                if (!path.startsWith("content://")) File(path).deleteRecursively()
+                if (path.startsWith("content://")) {
+                    runCatching { contentResolver.delete(Uri.parse(path), null, null) }
+                } else {
+                    File(path).deleteRecursively()
+                }
             }
             File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "bt/$id").deleteRecursively()
-            repository.delete(id)
+            runCatching { repository.delete(id) }
+                .onFailure { Log.w(TAG, "delete task $id failed", it) }
             updateNotification()
+            stopIfIdle()
         }
     }
 

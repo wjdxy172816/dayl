@@ -1,6 +1,8 @@
 package com.dayl.app.ui
 
 import android.app.Application
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dayl.app.DaylApplication
@@ -14,7 +16,9 @@ import com.dayl.core.settings.ProxySettings
 import com.dayl.engine.api.DownloadType
 import com.dayl.engine.api.LinkDetector
 import com.dayl.engine.api.TaskStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -35,9 +39,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             if (!DownloadService.alive) repository.markInterrupted()
+            runCatching { refreshCompletedSizes() }
         }
+    }
+
+    private suspend fun refreshCompletedSizes() {
+        val resolver = getApplication<Application>().contentResolver
+        repository.observeTasks().first()
+            .filter { it.status == TaskStatus.COMPLETED.name && !it.filePath.isNullOrBlank() }
+            .forEach { task ->
+                val path = task.filePath ?: return@forEach
+                if (!path.startsWith("content://")) return@forEach
+                val size = runCatching {
+                    resolver.query(Uri.parse(path), arrayOf(MediaStore.Downloads.SIZE), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getLong(0) else -1L
+                    }
+                }.getOrNull() ?: -1L
+                if (size > 0 && size != task.totalBytes) repository.updateTotalBytes(task.id, size)
+            }
     }
 
     private val _message = MutableStateFlow<String?>(null)
