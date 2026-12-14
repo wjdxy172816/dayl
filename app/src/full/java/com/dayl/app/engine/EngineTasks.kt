@@ -183,9 +183,21 @@ object EngineTasks {
         target: File
     ) {
         var lastError: Exception? = null
-        urls.filter { it.isNotBlank() }.forEach { url ->
+        val candidates = urls.filter { it.isNotBlank() }
+        candidates.forEach { url ->
             try {
                 downloadFile(service, id, client, url, headers, target)
+                return
+            } catch (e: Exception) {
+                lastError = e
+                target.delete()
+            }
+        }
+        // 一轮候选都失败（常见于 PCDN 节点抖动），隔一会儿再试第一个
+        if (candidates.isNotEmpty()) {
+            delay(800)
+            try {
+                downloadFile(service, id, client, candidates.first(), headers, target)
                 return
             } catch (e: Exception) {
                 lastError = e

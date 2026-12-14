@@ -12,6 +12,7 @@ Android 本地下载工具。
 - 站点解析（full）：YouTube / 哔哩哔哩 专用提取器，产出 `Plan`（hls / pair / direct / parts）后复用下载与 ffmpeg 合并
   - 只做「能下就下」：不登录、不选画质、不保证清晰度，拿到匿名可访问的流即可
   - B 站：`view` + `playurl`，DASH 双轨，匿名一般 480P；需直连（VPN 出口会被风控）
+  - 失败自愈：412/5xx 单次重试；DASH 无结果时换 `fnval` 重试；媒体走 `bilivideo` 优选 + 备用地址，候选全失败再重试一轮
   - YouTube：visionOS player 拿 `adaptiveFormats`/`hlsManifestUrl`；需代理网络
 
 ## 合规

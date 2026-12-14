@@ -1,6 +1,7 @@
 package com.dayl.engine.sites
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,7 +29,7 @@ object BilibiliExtractor {
             "https://api.bilibili.com/x/web-interface/view?aid=$aid"
         }
 
-        val view = getJson(client, viewUrl, referer = "https://www.bilibili.com/")
+        val view = fetchJson(client, viewUrl, referer = "https://www.bilibili.com/")
         if (view.optInt("code") != 0) {
             throw SiteException("BILI_${view.optInt("code")}", view.optString("message").ifBlank { "B 站接口返回错误" })
         }
@@ -47,14 +48,27 @@ object BilibiliExtractor {
         val playUrl = "https://api.bilibili.com/x/player/playurl" +
             "?bvid=${bvid ?: ""}&cid=$cid&qn=127&fnval=4048&fnver=0&fourk=1&platform=pc&high_quality=1"
 
-        val playText = getText(client, playUrl, referer = "https://www.bilibili.com/video/${bvid ?: "av$aid"}/")
-        val play = JSONObject(playText)
+        val playReferer = "https://www.bilibili.com/video/${bvid ?: "av$aid"}/"
+        var play = fetchJson(client, playUrl, referer = playReferer)
         if (play.optInt("code") != 0) {
             throw SiteException("BILI_${play.optInt("code")}", play.optString("message").ifBlank { "播放地址获取失败" })
         }
 
-        val d = play.getJSONObject("data")
-        val dash = d.optJSONObject("dash")
+        var d = play.getJSONObject("data")
+        var dash = d.optJSONObject("dash")
+        if (dash == null) {
+            val retryUrl = playUrl.replace("fnval=4048", "fnval=16")
+            if (retryUrl != playUrl) {
+                val retry = runCatching { fetchJson(client, retryUrl, referer = playReferer) }.getOrNull()
+                val retryData = retry?.optJSONObject("data")
+                val retryDash = retryData?.optJSONObject("dash")
+                if (retryDash != null) {
+                    play = retry!!
+                    d = retryData!!
+                    dash = retryDash
+                }
+            }
+        }
         val referer = "https://www.bilibili.com/"
 
         if (dash != null) {
@@ -192,6 +206,28 @@ object BilibiliExtractor {
             if (!response.isSuccessful) throw SiteException("HTTP_${response.code}")
             text.ifBlank { throw SiteException("BILI_EMPTY", "空响应") }
         }
+    }
+
+    /** JSON 请求；遇到 412/429 或 B 站 -404/-412 风控码时重试一次。 */
+    private suspend fun fetchJson(client: OkHttpClient, url: String, referer: String): JSONObject {
+        var lastError: Exception? = null
+        repeat(2) { attempt ->
+            try {
+                val obj = getJson(client, url, referer)
+                val code = obj.optInt("code")
+                if (code in setOf(-404, -412) && attempt == 0) {
+                    delay(700)
+                    return@repeat
+                }
+                return obj
+            } catch (e: SiteException) {
+                lastError = e
+                val retryable = e.code == "HTTP_412" || e.code == "HTTP_429" || e.code.startsWith("HTTP_5")
+                if (!retryable || attempt == 1) throw e
+                delay(700)
+            }
+        }
+        throw lastError ?: SiteException("BILI_EMPTY", "空响应")
     }
 
     private fun getJson(client: OkHttpClient, url: String, referer: String): JSONObject {

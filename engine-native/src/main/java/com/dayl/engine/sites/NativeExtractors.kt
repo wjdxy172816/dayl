@@ -11,6 +11,20 @@ object NativeExtractors {
         proxyHost: String? = null,
         proxyPort: Int = 0
     ): Plan {
+        return try {
+            extractOnce(rawUrl, proxyHost, proxyPort)
+        } catch (e: SiteException) {
+            val retryable = e.code.startsWith("HTTP_5") || e.code == "HTTP_429"
+            if (!retryable) throw e
+            kotlinx.coroutines.delay(800)
+            extractOnce(rawUrl, proxyHost, proxyPort)
+        } catch (e: java.io.IOException) {
+            kotlinx.coroutines.delay(800)
+            extractOnce(rawUrl, proxyHost, proxyPort)
+        }
+    }
+
+    private suspend fun extractOnce(rawUrl: String, proxyHost: String?, proxyPort: Int): Plan {
         return when {
             YouTubeExtractor.matches(rawUrl) -> {
                 val client = NativeHttp.client(proxyHost, proxyPort, NativeConfig.SAFARI_UA)
