@@ -1,5 +1,7 @@
 package com.dayl.app.export
 
+import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -8,6 +10,8 @@ import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
 import java.io.File
+
+
 
 /**
  * 下载完成后把文件放进系统下载目录，让"文件管理"里能找到。
@@ -60,32 +64,29 @@ object MediaStoreExporter {
         val mime = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(source.name.substringAfterLast('.', "").lowercase())
             ?: "application/octet-stream"
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, source.name)
-            put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, parts.joinToString("/"))
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-        resolver.openOutputStream(uri)?.use { output ->
-            source.inputStream().use { input -> input.copyTo(output) }
-        } ?: run {
-            resolver.delete(uri, null, null)
-            return null
-        }
-        values.clear()
-        values.put(MediaStore.Downloads.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        source.delete()
-        return uri.toString()
+        return writeQ(context, source, source.name, mime, parts.joinToString("/"))
     }
-    private fun exportQ(context: Context, source: File, name: String, mime: String): String? {
+
+    /**
+     * 写入 MediaStore：同名同目录已存在时复用并覆盖，避免系统自动生成 (1)(2)(3)。
+     */
+    private fun writeQ(context: Context, source: File, name: String, mime: String, relativePath: String): String? {
         val resolver = context.contentResolver
+        val normalizedPath = if (relativePath.endsWith("/")) relativePath else "$relativePath/"
+
+        val existing = findExisting(resolver, name, normalizedPath)
+        if (existing != null) {
+            resolver.openOutputStream(existing)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: return null
+            source.delete()
+            return existing.toString()
+        }
+
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.RELATIVE_PATH, normalizedPath)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
@@ -101,6 +102,41 @@ object MediaStoreExporter {
         source.delete()
         return uri.toString()
     }
+
+    private fun findExisting(resolver: ContentResolver, name: String, relativePath: String): android.net.Uri? =
+        try {
+            val cursor = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND (${MediaStore.Downloads.DISPLAY_NAME} = ? OR ${MediaStore.Downloads.DISPLAY_NAME} LIKE ?)",
+                arrayOf(relativePath, name, "$name (%"),
+                null
+            )
+            cursor?.use { c ->
+                val suffix = Regex("^${Regex.escape(name)} \\(\\d+\\)$")
+                var fallback: Long? = null
+                while (c.moveToNext()) {
+                    val display = c.getString(1) ?: continue
+                    if (display == name) {
+                        Log.d(TAG, "findExisting exact name=$name path=$relativePath")
+                        return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0))
+                    }
+                    if (suffix.matches(display) && fallback == null) {
+                        fallback = c.getLong(0)
+                    }
+                }
+                fallback?.let {
+                    Log.d(TAG, "findExisting reuse $name path=$relativePath")
+                    return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, it)
+                }
+                null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "findExisting failed name=$name path=$relativePath", e)
+            null
+        }
+    private fun exportQ(context: Context, source: File, name: String, mime: String): String? =
+        writeQ(context, source, name, mime, Environment.DIRECTORY_DOWNLOADS)
 
     @Suppress("DEPRECATION")
     private fun exportLegacy(context: Context, source: File, name: String): String? {
