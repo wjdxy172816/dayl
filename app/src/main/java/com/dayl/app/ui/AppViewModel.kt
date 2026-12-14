@@ -163,7 +163,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 关闭"后台续传"时，App 退到后台立即暂停所有活跃任务。 */
     fun pauseAllActive() {
-        tasks.value.filter { it.status == TaskStatus.DOWNLOADING }.forEach { pause(it.id) }
+        tasks.value.filter {
+            it.status in setOf(TaskStatus.DOWNLOADING, TaskStatus.PARSING, TaskStatus.VERIFYING)
+        }.forEach { pause(it.id) }
     }
 
     private fun start(action: String, id: Long) {

@@ -89,6 +89,12 @@ class DownloadService : Service() {
             onAvailable = { scope.launch { resumeAfterNetwork() } }
             start()
         }
+        scope.launch {
+            settingsRepository.settings.collect { settings ->
+                schedulerMutex.withLock { activeLimit = settings.maxConcurrent }
+                dispatch()
+            }
+        }
         createChannel()
     }
 

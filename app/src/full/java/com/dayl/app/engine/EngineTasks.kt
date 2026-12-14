@@ -13,6 +13,7 @@ import com.dayl.app.net.HttpClients
 import com.dayl.app.service.DownloadService
 import com.dayl.core.db.TaskEntity
 import com.dayl.core.settings.AppSettings
+import com.dayl.core.settings.ProxyType
 import com.dayl.engine.api.RateLimiter
 import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
@@ -76,8 +77,8 @@ object EngineTasks {
             service.repository.updateStatus(id, TaskStatus.PARSING, null)
 
             val proxy = settings.proxy
-            val proxyHost = proxy.host.takeIf { proxy.enabled && it.isNotBlank() }
-            val proxyPort = if (proxy.enabled) proxy.port else 0
+            val proxyHost = proxy.host.takeIf { proxy.usable }
+            val proxyPort = if (proxy.usable) proxy.port else 0
             val plan = NativeExtractors.extract(task.uri, proxyHost, proxyPort)
             Log.d(TAG, "native plan site=${plan.site} kind=${plan.kind} quality=${plan.quality} title=${plan.title}")
             service.repository.updateName(id, plan.title)
@@ -446,6 +447,16 @@ object EngineTasks {
             }
 
             engine().setRateLimit(settings.downloadLimitKb, settings.downloadLimitKb)
+            val btProxy = settings.proxy
+            if (btProxy.usable) {
+                val type = when (btProxy.type) {
+                    ProxyType.HTTP -> if (btProxy.username.isNotBlank()) 4 else 3
+                    ProxyType.SOCKS5 -> if (btProxy.username.isNotBlank()) 5 else 2
+                }
+                engine().setProxy(type, btProxy.host, btProxy.port, btProxy.username, btProxy.password)
+            } else {
+                engine().setProxy(0, "", 0, "", "")
+            }
             val active = engine().open(task.uri, torrentBytes, dir)
                 ?: throw IllegalStateException("TORRENT_NO_META")
             if (!service.hasEnoughSpace(active.totalBytes)) {

@@ -96,6 +96,35 @@ class BtEngine {
         return magnet + TRACKERS
     }
 
+    /**
+     * 会话代理。type：0=不用，2=SOCKS5，3=HTTP，4=HTTP(带认证)，5=SOCKS5(带认证)。
+     * 注意：libtorrent 的 UDP tracker/DHT 不走代理。
+     */
+    fun setProxy(type: Int, host: String, port: Int, username: String, password: String) {
+        runCatching {
+            val manager = session()
+            val settings = manager.settings()
+            settings.setInteger(
+                org.libtorrent4j.swig.settings_pack.int_types.proxy_type.swigValue(), type
+            )
+            if (type != 0) {
+                settings.setString(
+                    org.libtorrent4j.swig.settings_pack.string_types.proxy_hostname.swigValue(), host
+                )
+                settings.setInteger(
+                    org.libtorrent4j.swig.settings_pack.int_types.proxy_port.swigValue(), port
+                )
+                settings.setString(
+                    org.libtorrent4j.swig.settings_pack.string_types.proxy_username.swigValue(), username
+                )
+                settings.setString(
+                    org.libtorrent4j.swig.settings_pack.string_types.proxy_password.swigValue(), password
+                )
+            }
+            manager.applySettings(settings)
+        }
+    }
+
     /** 下载/上传限速，单位 KB/s；0 表示不限。 */
     fun setRateLimit(downloadKb: Int, uploadKb: Int) {
         runCatching {
