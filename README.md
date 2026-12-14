@@ -10,7 +10,7 @@ Android 本地下载工具。
 
 ## 合规
 
-许可、隐私、能力边界与发布检查清单见 [docs/COMPLIANCE.md](docs/COMPLIANCE.md)。
+许可、隐私、能力边界与发布检查清单见 [docs/COMPLIANCE.md](docs/COMPLIANCE.md)；第三方许可全文见 [docs/THIRD_PARTY_LICENSES.txt](docs/THIRD_PARTY_LICENSES.txt)，应用内入口在「设置 → 开源许可」。
 
 ## 发行版本
 

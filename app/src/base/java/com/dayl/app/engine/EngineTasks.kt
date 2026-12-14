@@ -14,6 +14,8 @@ object EngineTasks {
 
     fun onDelete(id: Long) = Unit
 
+    fun applySelection(id: Long, selectedJson: String) = Unit
+
     suspend fun runTorrent(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) = Unit
 
     suspend fun runSniff(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) = Unit

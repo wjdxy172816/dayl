@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,7 @@ fun SettingsScreen(
 ) {
     var showConcurrency by remember { mutableStateOf(false) }
     var showProxy by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -107,6 +110,10 @@ fun SettingsScreen(
             SettingRow(R.drawable.ic_warn, DaylPalette.Red, DaylPalette.RedLight, "侵权举报", onClick = {
                 onMessage("侵权举报入口已打开")
             }) { Arrow() }
+            Divider()
+            SettingRow(R.drawable.ic_file, DaylPalette.Green, DaylPalette.GreenLight, "开源许可", onClick = {
+                showLicenses = true
+            }) { Arrow() }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -154,6 +161,29 @@ fun SettingsScreen(
                 onSaveProxy(it)
                 showProxy = false
             }
+        )
+    }
+
+    if (showLicenses) {
+        val context = LocalContext.current
+        val licenseText = remember {
+            runCatching {
+                context.assets.open("third_party_licenses.txt").bufferedReader().use { it.readText() }
+            }.getOrDefault("许可文件缺失")
+        }
+        AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text("开源许可") },
+            text = {
+                Box(
+                    Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(licenseText, fontSize = 9.5.sp, lineHeight = 13.sp, color = DaylPalette.Sub)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("关闭") } }
         )
     }
 }

@@ -42,6 +42,14 @@ object EngineTasks {
         torrents.remove(id)?.cancel()
     }
 
+    fun applySelection(id: Long, selectedJson: String) {
+        val selected = runCatching {
+            val array = JSONArray(selectedJson)
+            (0 until array.length()).map { array.getInt(it) }.toSet()
+        }.getOrDefault(emptySet())
+        torrents[id]?.applySelection(selected)
+    }
+
     suspend fun runSniff(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) {
         if (settings.wifiOnly && !service.isOnWifi()) {
             service.repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)
@@ -61,9 +69,13 @@ object EngineTasks {
             val meter = SpeedMeter()
             var lastPersist = 0L
             var lastNotify = 0L
+            var lastDownloaded = 0L
+            var lastTotal = 0L
 
             val file = downloader.download(task.uri, headers, dir, onProgress = { downloaded, total ->
                 val now = SystemClock.elapsedRealtime()
+                lastDownloaded = downloaded
+                lastTotal = total
                 service.running[id] = downloaded to total
                 meter.sample(now, downloaded)
                 if (now - lastPersist > 1000) {
@@ -79,7 +91,10 @@ object EngineTasks {
                     service.updateNotification()
                 }
             }, onPhase = { phase ->
-                if (phase == "MERGING") service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
+                if (phase == "MERGING") {
+                    service.repository.updateProgress(id, lastDownloaded, lastTotal, 0, 0)
+                    service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
+                }
             })
 
             service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
@@ -172,6 +187,7 @@ object EngineTasks {
                 if (active.isFinished()) break
             }
 
+            service.repository.updateProgress(id, active.totalBytes, active.totalBytes, 0, 0)
             service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
             val exported = MediaStoreExporter.exportDirectory(service, dir, active.name) ?: dir.absolutePath
             active.cancel()

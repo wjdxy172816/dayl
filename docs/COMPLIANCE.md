@@ -47,8 +47,8 @@ Android 10+ 通过 MediaStore 写入系统下载目录，不申请全盘存储�
 |---|---|---|---|
 | libtorrent4j（Java 封装） | 2.1.0-35 | MIT | 仅 full：BT/磁力 |
 | libtorrent（原生库，静态打进 .so） | 2.1.x | BSD-3-Clause | 仅 full：BT/磁力 |
-| OpenSSL（静态链接进 libtorrent4j.so，已检出符号） | 3.x 或 1.1.1 | Apache-2.0（3.x）/ OpenSSL+SSLeay（1.1.1） | 仅 full：BT/磁力 |
-| Boost（libtorrent 依赖，发布前需确认是否静态链接） | — | BSL-1.0 | 仅 full：BT/磁力 |
+| OpenSSL（静态链接进 libtorrent4j.so，已检出 `OpenSSL 3.4` 符号） | 3.4.x | Apache-2.0 | 仅 full：BT/磁力 |
+| Boost（已检出 `boost::` 符号，静态链接） | — | BSL-1.0 | 仅 full：BT/磁力 |
 | OkHttp | 5.5.1 | Apache-2.0 | 直链、嗅探分片、代理 |
 | Okio | 3.x | Apache-2.0 | 同上（OkHttp 依赖） |
 | AndroidX / Jetpack Compose / Room / DataStore / Lifecycle | BOM 2026.12.00 等 | Apache-2.0 | 全部版本 |
@@ -65,7 +65,7 @@ Android 平台 API（WebView、MediaExtractor、MediaMuxer、MediaStore、Notifi
 - **OpenSSL**：附对应版本许可证全文。
 - 全项目**不含 GPL/LGPL 组件**（未引入 ffmpeg；TS→MP4 用系统 MediaMuxer）。
 
-发布前应生成 `THIRD_PARTY_LICENSES.txt` 并随 APK 或应用内「关于 → 开源许可」提供。`base` 版本只包含 Apache-2.0 组件，`full` 额外包含上表前三/四项。
+许可全文见 `docs/THIRD_PARTY_LICENSES.txt`，应用内入口：设置 → 开源许可（读取 `assets/third_party_licenses.txt`）。`base` 版本只包含 Apache-2.0 组件，`full` 额外包含 libtorrent4j(MIT)、libtorrent(BSD-3)、OpenSSL 3.4 与 Boost(BSL-1.0)。
 
 M3 的 TS→MP4 合并使用系统 `MediaExtractor` / `MediaMuxer`，不引入 ffmpeg，因此没有 GPL/LGPL 传递问题。
 
@@ -89,9 +89,9 @@ M3 的 TS→MP4 合并使用系统 `MediaExtractor` / `MediaMuxer`，不引入 f
 6. 真机回归：直链下载、暂停/继续、断点恢复、BT（full）、嗅探（full）、通知操作、仅 WiFi；
 7. 分发渠道：当前仅侧载/内测，不声称已上架应用商店。
 
-## 7. 已知交互缺口（截至 2026-12）
+## 7. 交互状态（截至 2026-12-14）
 
-- 详情页与列表的「打开」已可用：`content://` 直接打开，应用私有文件经 FileProvider 打开，目录仅提示路径；
-- 合并阶段显示「校验中」，但速度/剩余时间在合并期间保持最后值；
-- 多文件种子勾选在任务启动/继续时生效，运行中修改需暂停再继续；
-- 「打开」对目录（多文件种子）不拉起文件管理器，仅提示保存路径。
+- 「打开」：`content://` 直接打开；应用私有文件经 FileProvider 打开；目录尝试用系统文档界面（externalstorage 文档 URI）打开，失败时提示保存路径；
+- 合并阶段状态为「校验中」，进入该阶段时速度/剩余时间清零，详情页显示「—」；
+- 多文件种子勾选通过 `APPLY_SELECTION` 动作即时生效，无需暂停/继续；
+- 合并/导出期间的百分比停在 100%，进度条与状态行会显示处理中。

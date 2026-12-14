@@ -150,7 +150,7 @@ private fun TaskUi.metaText(): String = when (status) {
     TaskStatus.DOWNLOADING ->
         if (speedLabel.isBlank()) "已下载 $downloadedLabel / $sizeLabel"
         else "$speedLabel · 剩余 $etaLabel"
-    TaskStatus.VERIFYING -> "文件完整性校验中（MD5/SHA）…"
+    TaskStatus.VERIFYING -> "正在合并 / 写入下载目录…"
     TaskStatus.COMPLETED -> "✓ 已存至下载目录"
     TaskStatus.FAILED -> errorMessage() + " · 点击重试"
     TaskStatus.PAUSED -> "已暂停 · 已下载 $downloadedLabel"

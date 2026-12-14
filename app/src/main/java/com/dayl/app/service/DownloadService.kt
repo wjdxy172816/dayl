@@ -117,6 +117,13 @@ class DownloadService : Service() {
         }
     }
 
+    private fun applySelection(id: Long) {
+        scope.launch {
+            val task = repository.getTask(id) ?: return@launch
+            EngineTasks.applySelection(id, task.selectedJson)
+        }
+    }
+
     private fun deleteTask(id: Long) {
         jobs[id]?.cancel()
         jobs.remove(id)
@@ -388,6 +395,7 @@ class DownloadService : Service() {
         const val ACTION_RESUME = "com.dayl.app.action.RESUME"
         const val ACTION_PAUSE = "com.dayl.app.action.PAUSE"
         const val ACTION_DELETE = "com.dayl.app.action.DELETE"
+        const val ACTION_APPLY_SELECTION = "com.dayl.app.action.APPLY_SELECTION"
 
         fun intent(context: Context, action: String, taskId: Long): Intent =
             Intent(context, DownloadService::class.java).setAction(action).putExtra(EXTRA_TASK_ID, taskId)

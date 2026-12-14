@@ -110,7 +110,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun updateSelection(id: Long, selected: Set<Int>) {
         viewModelScope.launch {
             repository.updateSelection(id, JSONArray(selected.sorted()).toString())
-            showMessage("文件选择已保存，继续下载后生效")
+            start(DownloadService.ACTION_APPLY_SELECTION, id)
+            showMessage("文件选择已生效")
         }
     }
 
