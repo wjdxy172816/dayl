@@ -32,6 +32,7 @@ import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.DownloadEvent
 import com.dayl.engine.http.HttpDownloader
 import com.dayl.engine.http.HttpStatusException
+import com.dayl.engine.http.ProbeResult
 import com.dayl.engine.http.SegmentPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -179,7 +180,7 @@ class DownloadService : Service() {
             val downloader = HttpDownloader(HttpClients.build(settings.proxy))
             val probe = downloader.probe(task.uri)
             if (probe.totalBytes <= 0) {
-                repository.updateStatus(id, TaskStatus.FAILED, "TOTAL_UNKNOWN")
+                runStreamingDownload(id, task, downloader, probe)
                 return
             }
 
@@ -267,6 +268,48 @@ class DownloadService : Service() {
 
     private fun SegmentEntity.toPlan() = SegmentPlan(index, start, end, downloaded)
 
+    private suspend fun runStreamingDownload(
+        id: Long,
+        task: TaskEntity,
+        downloader: HttpDownloader,
+        probe: ProbeResult
+    ) {
+        val file = defaultFile(task)
+        file.parentFile?.mkdirs()
+
+        repository.updateMeta(id, probe.etag ?: task.etag, probe.lastModified ?: task.lastModified, -1)
+        repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
+
+        val meter = SpeedMeter()
+        var lastPersist = 0L
+        var lastNotify = 0L
+
+        downloader.downloadStream(task.uri, file).collect { event ->
+            when (event) {
+                is DownloadEvent.Progress -> {
+                    running[id] = event.downloaded to event.total
+                    val now = SystemClock.elapsedRealtime()
+                    meter.sample(now, event.downloaded)
+                    if (now - lastPersist > 1000) {
+                        lastPersist = now
+                        repository.updateProgress(id, event.downloaded, -1, meter.speedBps(), 0)
+                    }
+                    if (now - lastNotify > 1000) {
+                        lastNotify = now
+                        updateNotification()
+                    }
+                }
+                is DownloadEvent.SegmentProgress -> Unit
+                is DownloadEvent.Completed -> Unit
+                is DownloadEvent.Failed -> throw DownloadFailure(event.code)
+            }
+        }
+
+        val size = file.length()
+        val exportedPath = MediaStoreExporter.export(this, file) ?: file.absolutePath
+        repository.markCompleted(id, exportedPath, size)
+        updateNotification()
+    }
     private class DownloadFailure(val code: String) : Exception(code)
 
     internal fun isOnWifi(): Boolean {

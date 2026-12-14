@@ -145,6 +145,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             status = runCatching { TaskStatus.valueOf(status) }.getOrDefault(TaskStatus.WAITING),
             errorLabel = errorCode,
             filePath = filePath,
+            sizeUnknown = totalBytes < 0,
             torrentFiles = runCatching {
                 val array = JSONArray(filesJson)
                 (0 until array.length()).map { i ->

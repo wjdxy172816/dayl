@@ -16,6 +16,7 @@ data class TaskUi(
     val status: TaskStatus = TaskStatus.WAITING,
     val errorLabel: String? = null,
     val filePath: String? = null,
+    val sizeUnknown: Boolean = false,
     val torrentFiles: List<TorrentFileUi> = emptyList(),
     val selectedFiles: Set<Int> = emptySet()
 ) {

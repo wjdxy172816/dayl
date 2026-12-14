@@ -136,6 +136,50 @@ class HttpDownloader(
         }
     }
 
+    /**
+     * 服务器不返回 Content-Length 时的流式下载（chunked / 未知大小）。
+     * 不支持断点续传：每次从头写，进度 total 以 -1 表示未知。
+     */
+    fun downloadStream(url: String, file: File) = channelFlow {
+        file.parentFile?.mkdirs()
+        try {
+            val request = Request.Builder().url(url).build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    401, 403, 404, 410 -> throw HttpStatusException(response.code)
+                }
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                val body = response.body ?: throw IOException("响应体为空")
+                val declared = body.contentLength()
+                var done = 0L
+                var lastEmit = 0L
+                val buffer = ByteArray(64 * 1024)
+
+                file.outputStream().use { output ->
+                    body.byteStream().use { input ->
+                        while (isActive) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            done += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit > 400) {
+                                lastEmit = now
+                                trySend(DownloadEvent.Progress(done, if (declared > 0) declared else -1))
+                            }
+                        }
+                    }
+                }
+
+                trySend(DownloadEvent.Progress(done, if (declared > 0) declared else done))
+                trySend(DownloadEvent.Completed(done))
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Throwable) {
+            trySend(DownloadEvent.Failed(codeOf(e), e.message))
+        }
+    }
     private suspend fun downloadSegment(
         url: String,
         file: File,
