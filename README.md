@@ -10,7 +10,8 @@ Android 本地下载工具。
 
 - 直链下载：有 Content-Length 时分片并发 + 断点续传；无 Content-Length（chunked）自动切换流式下载
 - 站点解析（full）：YouTube / 哔哩哔哩 专用提取器，产出 `Plan`（hls / pair / direct / parts）后复用下载与 ffmpeg 合并
-  - B 站：`view` + `playurl`，DASH 双轨，匿名 480P；需直连（VPN 出口会被风控）
+  - 只做「能下就下」：不登录、不选画质、不保证清晰度，拿到匿名可访问的流即可
+  - B 站：`view` + `playurl`，DASH 双轨，匿名一般 480P；需直连（VPN 出口会被风控）
   - YouTube：visionOS player 拿 `adaptiveFormats`/`hlsManifestUrl`；需代理网络
 
 ## 合规
