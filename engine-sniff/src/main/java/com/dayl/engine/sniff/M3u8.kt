@@ -13,7 +13,7 @@ data class MediaPlaylist(
     val key: KeyInfo?,
     val isLive: Boolean,
     val isDrm: Boolean,
-    val hasMap: Boolean
+    val mapUri: String?
 )
 
 class SniffException(val code: String, message: String? = null) : Exception(message ?: code)
@@ -50,7 +50,7 @@ object M3u8Parser {
         val segments = mutableListOf<SegmentRef>()
         var key: KeyInfo? = null
         var isDrm = false
-        var hasMap = false
+        var mapUri: String? = null
         var hasEndList = false
         var vod = false
         var mediaSequence: Int? = null
@@ -64,7 +64,11 @@ object M3u8Parser {
                 line.startsWith("#EXT-X-PLAYLIST-TYPE:") ->
                     vod = line.substringAfter(':').trim().equals("VOD", ignoreCase = true)
 
-                line.startsWith("#EXT-X-MAP:") -> hasMap = true
+                line.startsWith("#EXT-X-MAP:") -> {
+                    val attrs = parseAttributes(line.removePrefix("#EXT-X-MAP:"))
+                    val uri = attrs["URI"]
+                    if (uri != null) mapUri = resolve(baseUrl, uri)
+                }
 
                 line.startsWith("#EXT-X-KEY:") -> {
                     val attrs = parseAttributes(line.removePrefix("#EXT-X-KEY:"))
@@ -93,7 +97,7 @@ object M3u8Parser {
         }
 
         val isLive = !hasEndList && !vod
-        return MediaPlaylist(segments, key, isLive, isDrm, hasMap)
+        return MediaPlaylist(segments, key, isLive, isDrm, mapUri)
     }
 
     private fun resolve(base: String, ref: String): String =

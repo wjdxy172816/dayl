@@ -1,6 +1,7 @@
 package com.dayl.engine.sniff
 
 import android.media.MediaCodec
+import android.util.Log
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -59,11 +60,16 @@ class HlsDownloader(
         when {
             playlist.isDrm -> throw SniffException("M3U8_DRM")
             playlist.isLive -> throw SniffException("M3U8_LIVE")
-            playlist.hasMap -> throw SniffException("M3U8_FMP4")
             playlist.segments.isEmpty() -> throw SniffException("M3U8_EMPTY")
         }
 
         val keyBytes = playlist.key?.let { downloadKey(it.uri, headers) }
+        val fmp4 = playlist.mapUri != null
+        val initFile: File? = playlist.mapUri?.let { mapUrl ->
+            val file = File(dir, "init.mp4")
+            file.writeBytes(fetchBytes(mapUrl, headers))
+            file
+        }
         val total = playlist.segments.size
         val downloadedBytes = java.util.concurrent.atomic.AtomicLong(0)
         var done = 0
@@ -93,19 +99,26 @@ class HlsDownloader(
 
         onPhase("MERGING")
 
-        val merged = File(dir, "merged.ts")
+        val merged = File(dir, if (fmp4) "merged.mp4" else "merged.ts")
         merged.outputStream().use { output ->
+            initFile?.inputStream()?.use { it.copyTo(output) }
             parts.forEach { part -> part.inputStream().use { it.copyTo(output) } }
         }
 
         val output = File(dir, "${safeName(url)}.mp4")
-        muxTs(merged, output)
+        if (fmp4) {
+            merged.renameTo(output)
+        } else {
+            muxTs(merged, output)
+        }
+        initFile?.delete()
         parts.forEach { it.delete() }
-        merged.delete()
+        if (merged.exists()) merged.delete()
         output
     }
 
     private fun fetchText(url: String, headers: Map<String, String>): String {
+        Log.d("HlsDownloader", "fetchText ${url.take(160)} headers=${headers.keys}")
         val request = Request.Builder().url(url).apply {
             headers.forEach { (k, v) -> header(k, v) }
         }.build()
@@ -116,6 +129,7 @@ class HlsDownloader(
     }
 
     private fun fetchBytes(url: String, headers: Map<String, String>): ByteArray {
+        Log.d("HlsDownloader", "fetchBytes ${url.take(160)}")
         val request = Request.Builder().url(url).apply {
             headers.forEach { (k, v) -> header(k, v) }
         }.build()

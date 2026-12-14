@@ -64,6 +64,7 @@ object EngineTasks {
                 buildMap { json.keys().forEach { key -> put(key, json.optString(key)) } }
             }.getOrDefault(emptyMap())
 
+            Log.d(TAG, "sniff url=${task.uri.take(160)} headers=$headers")
             val dir = File(service.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: service.filesDir, "sniff/$id")
             val downloader = HlsDownloader(HttpClients.build(settings.proxy))
             val meter = SpeedMeter()
@@ -109,7 +110,7 @@ object EngineTasks {
             Log.d(TAG, "sniff $id failed with ${e.code}")
             service.repository.updateStatus(id, TaskStatus.FAILED, e.code)
         } catch (e: java.io.IOException) {
-            Log.d(TAG, "sniff $id network failure: ${e.message}")
+            Log.d(TAG, "sniff $id network failure: ${e.javaClass.simpleName}: ${e.message}")
             service.repository.updateStatus(id, TaskStatus.FAILED, "NET_UNREACHABLE")
         } catch (e: Exception) {
             Log.e(TAG, "sniff $id failed", e)

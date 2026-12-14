@@ -88,6 +88,7 @@ class M3u8ParserTest {
             seg.m4s
             #EXT-X-ENDLIST
         """.trimIndent()
-        assertTrue(M3u8Parser.parseMedia(text, "https://x/y.m3u8").hasMap)
+        val playlist = M3u8Parser.parseMedia(text, "https://x/y.m3u8")
+        assertEquals("https://x/init.mp4", playlist.mapUri)
     }
 }
