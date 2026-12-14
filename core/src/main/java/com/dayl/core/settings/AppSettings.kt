@@ -17,5 +17,6 @@ data class AppSettings(
     val wifiOnly: Boolean = true,
     val backgroundResume: Boolean = true,
     val maxConcurrent: Int = 3,
+    val downloadLimitKb: Int = 0,
     val proxy: ProxySettings = ProxySettings()
 )

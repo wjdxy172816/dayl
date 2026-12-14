@@ -242,7 +242,8 @@ class DownloadService : Service() {
         }
 
         try {
-            val downloader = HttpDownloader(HttpClients.build(settings.proxy), policy = TaskPolicy.Default)
+            val policy = TaskPolicy.Default.copy(rateLimitBytesPerSec = settings.downloadLimitKb * 1024L)
+            val downloader = HttpDownloader(HttpClients.build(settings.proxy), policy = policy)
 
             val finalFile = task.filePath?.takeIf { !it.startsWith("content://") }?.let { File(it) }
                 ?: defaultFile(task)

@@ -18,6 +18,7 @@ class SettingsRepository(private val context: Context) {
             wifiOnly = prefs[KEY_WIFI_ONLY] ?: true,
             backgroundResume = prefs[KEY_BACKGROUND_RESUME] ?: true,
             maxConcurrent = (prefs[KEY_MAX_CONCURRENT] ?: 3).coerceIn(1, 5),
+            downloadLimitKb = (prefs[KEY_DOWNLOAD_LIMIT] ?: 0).coerceAtLeast(0),
             proxy = ProxySettings(
                 enabled = prefs[KEY_PROXY_ENABLED] ?: false,
                 type = runCatching { ProxyType.valueOf(prefs[KEY_PROXY_TYPE] ?: ProxyType.HTTP.name) }
@@ -38,6 +39,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setMaxConcurrent(value: Int) =
         context.settingsStore.edit { it[KEY_MAX_CONCURRENT] = value.coerceIn(1, 5) }
 
+    suspend fun setDownloadLimitKb(value: Int) =
+        context.settingsStore.edit { it[KEY_DOWNLOAD_LIMIT] = value.coerceAtLeast(0) }
+
     suspend fun setProxy(proxy: ProxySettings) = context.settingsStore.edit { prefs ->
         prefs[KEY_PROXY_ENABLED] = proxy.enabled
         prefs[KEY_PROXY_TYPE] = proxy.type.name
@@ -51,6 +55,7 @@ class SettingsRepository(private val context: Context) {
         val KEY_WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val KEY_BACKGROUND_RESUME = booleanPreferencesKey("background_resume")
         val KEY_MAX_CONCURRENT = intPreferencesKey("max_concurrent")
+        val KEY_DOWNLOAD_LIMIT = intPreferencesKey("download_limit_kb")
         val KEY_PROXY_ENABLED = booleanPreferencesKey("proxy_enabled")
         val KEY_PROXY_TYPE = stringPreferencesKey("proxy_type")
         val KEY_PROXY_HOST = stringPreferencesKey("proxy_host")

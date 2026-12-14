@@ -5,7 +5,11 @@ import android.util.Log
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import com.dayl.engine.api.RateLimiter
+import com.dayl.engine.api.RetryPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -33,7 +37,9 @@ import javax.crypto.spec.SecretKeySpec
  */
 class HlsDownloader(
     private val client: OkHttpClient,
-    private val maxConcurrentSegments: Int = 4
+    private val maxConcurrentSegments: Int = 4,
+    private val rateLimiter: RateLimiter? = null,
+    private val retryPolicy: RetryPolicy = RetryPolicy()
 ) {
 
     suspend fun download(
@@ -45,7 +51,7 @@ class HlsDownloader(
     ): File = withContext(Dispatchers.IO) {
         dir.mkdirs()
 
-        var playlistText = fetchText(url, headers)
+        var playlistText = fetchTextRetry(url, headers)
         var mediaUrl = url
 
         if (M3u8Parser.isMaster(playlistText)) {
@@ -53,7 +59,7 @@ class HlsDownloader(
                 .sortedByDescending { it.bandwidth }
             val best = variants.firstOrNull() ?: throw SniffException("M3U8_EMPTY")
             mediaUrl = best.url
-            playlistText = fetchText(mediaUrl, headers)
+            playlistText = fetchTextRetry(mediaUrl, headers)
         }
 
         val playlist = M3u8Parser.parseMedia(playlistText, mediaUrl)
@@ -67,7 +73,7 @@ class HlsDownloader(
         val fmp4 = playlist.mapUri != null
         val initFile: File? = playlist.mapUri?.let { mapUrl ->
             val file = File(dir, "init.mp4")
-            file.writeBytes(fetchBytes(mapUrl, headers))
+            file.writeBytes(fetchBytesRetry(mapUrl, headers))
             file
         }
         val total = playlist.segments.size
@@ -79,7 +85,7 @@ class HlsDownloader(
             playlist.segments.map { segment ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
-                        val bytes = fetchBytes(segment.url, headers)
+                        val bytes = fetchBytesRetry(segment.url, headers)
                         val decrypted = if (keyBytes != null && playlist.key != null) {
                             decrypt(bytes, keyBytes, playlist.key.ivHex, segment.sequence)
                         } else {
@@ -87,6 +93,7 @@ class HlsDownloader(
                         }
                         val file = File(dir, "seg_${segment.sequence}.ts")
                         file.writeBytes(decrypted)
+                        rateLimiter?.acquire(decrypted.size)
                         done += 1
                         val bytesSoFar = downloadedBytes.addAndGet(decrypted.size.toLong())
                         val estimatedTotal = if (done > 0) bytesSoFar / done * total else 0L
@@ -129,6 +136,29 @@ class HlsDownloader(
         output
     }
 
+    private suspend fun fetchTextRetry(url: String, headers: Map<String, String>): String =
+        retry(url) { fetchText(url, headers) }
+
+    private suspend fun fetchBytesRetry(url: String, headers: Map<String, String>): ByteArray =
+        retry(url) { fetchBytes(url, headers) }
+
+    private suspend fun <T> retry(url: String, block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                return block()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val code = (e as? SniffException)?.code
+                val retryable = e is java.io.IOException ||
+                    code == "HTTP_429" || code?.startsWith("HTTP_5") == true
+                if (!retryable || !retryPolicy.shouldRetry(attempt)) throw e
+                delay(retryPolicy.delayFor(attempt))
+            }
+        }
+    }
+
     private fun fetchText(url: String, headers: Map<String, String>): String {
         val request = Request.Builder().url(url).apply {
             headers.forEach { (k, v) -> header(k, v) }
@@ -149,9 +179,9 @@ class HlsDownloader(
         }
     }
 
-    private fun downloadKey(url: String, headers: Map<String, String>): ByteArray {
+    private suspend fun downloadKey(url: String, headers: Map<String, String>): ByteArray {
         if (url.isBlank()) throw SniffException("M3U8_KEY_MISSING")
-        return fetchBytes(url, headers)
+        return fetchBytesRetry(url, headers)
     }
 
     private fun decrypt(data: ByteArray, key: ByteArray, ivHex: String?, sequence: Int): ByteArray {

@@ -83,6 +83,14 @@ class BtEngine {
         return magnet + TRACKERS
     }
 
+    /** 下载/上传限速，单位 KB/s；0 表示不限。 */
+    fun setRateLimit(downloadKb: Int, uploadKb: Int) {
+        runCatching {
+            session().downloadRateLimit(downloadKb.coerceAtLeast(0))
+            session().uploadRateLimit(uploadKb.coerceAtLeast(0))
+        }
+    }
+
     fun shutdown() {
         runCatching { session?.stop() }
         session = null

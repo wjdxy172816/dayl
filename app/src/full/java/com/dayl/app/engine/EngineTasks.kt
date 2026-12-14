@@ -13,6 +13,7 @@ import com.dayl.app.net.HttpClients
 import com.dayl.app.service.DownloadService
 import com.dayl.core.db.TaskEntity
 import com.dayl.core.settings.AppSettings
+import com.dayl.engine.api.RateLimiter
 import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.HttpStatusException
@@ -94,7 +95,10 @@ object EngineTasks {
 
             when (plan.kind) {
                 "hls" -> {
-                    val downloader = HlsDownloader(client)
+                    val downloader = HlsDownloader(
+                        client,
+                        rateLimiter = if (settings.downloadLimitKb > 0) RateLimiter(settings.downloadLimitKb * 1024L) else null
+                    )
                     val merged = downloader.download(
                         url = plan.url,
                         headers = headers,
@@ -348,7 +352,10 @@ object EngineTasks {
 
             Log.d(TAG, "sniff url=${task.uri.take(160)} headers=$headers")
             val dir = File(service.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: service.filesDir, "sniff/$id")
-            val downloader = HlsDownloader(HttpClients.build(settings.proxy))
+            val downloader = HlsDownloader(
+                HttpClients.build(settings.proxy),
+                rateLimiter = if (settings.downloadLimitKb > 0) RateLimiter(settings.downloadLimitKb * 1024L) else null
+            )
             val meter = SpeedMeter()
             var lastPersist = 0L
             var lastNotify = 0L
@@ -428,6 +435,7 @@ object EngineTasks {
                 }
             }
 
+            engine().setRateLimit(settings.downloadLimitKb, 0)
             val active = engine().open(task.uri, torrentBytes, dir)
                 ?: throw IllegalStateException("TORRENT_NO_META")
             if (!service.hasEnoughSpace(active.totalBytes)) {

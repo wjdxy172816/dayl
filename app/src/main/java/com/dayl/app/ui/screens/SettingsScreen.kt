@@ -56,11 +56,13 @@ fun SettingsScreen(
     onResumeChange: (Boolean) -> Unit,
     onMaxConcurrent: (Int) -> Unit,
     onSaveProxy: (ProxySettings) -> Unit,
+    onDownloadLimit: (Int) -> Unit,
     onMessage: (String) -> Unit
 ) {
     var showConcurrency by remember { mutableStateOf(false) }
     var showProxy by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
+    var showLimit by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -73,6 +75,10 @@ fun SettingsScreen(
                 Text("${settings.maxConcurrent} 个", fontSize = 11.5.sp, color = DaylPalette.Sub)
             })
             Divider()
+            Divider()
+            SettingRow(R.drawable.ic_down, title = "下载限速", onClick = { showLimit = true }, trailing = {
+                Text(limitLabel(settings.downloadLimitKb), fontSize = 11.5.sp, color = DaylPalette.Sub)
+            })
             SettingRow(R.drawable.ic_wifi, title = "仅在 WiFi 下载", trailing = {
                 DaylToggle(settings.wifiOnly) {
                     onWifiChange(it)
@@ -150,6 +156,40 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showConcurrency = false }) { Text("关闭") } }
+        )
+    }
+
+    if (showLimit) {
+        AlertDialog(
+            onDismissRequest = { showLimit = false },
+            title = { Text("下载限速") },
+            text = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0, 1024, 2048, 5120, 10240).forEach { value ->
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (settings.downloadLimitKb == value) DaylPalette.BrandLight else DaylPalette.Card)
+                                .border(
+                                    1.dp,
+                                    if (settings.downloadLimitKb == value) DaylPalette.Brand else DaylPalette.Line,
+                                    RoundedCornerShape(9.dp)
+                                )
+                                .clickable {
+                                    onDownloadLimit(value)
+                                    showLimit = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(limitLabel(value), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLimit = false }) { Text("关闭") } }
         )
     }
 
@@ -300,4 +340,9 @@ private fun Arrow() {
         modifier = Modifier.size(16.dp),
         tint = DaylPalette.Mute
     )
+}
+private fun limitLabel(kb: Int): String = when {
+    kb <= 0 -> "不限"
+    kb % 1024 == 0 -> "${kb / 1024} MB/s"
+    else -> "$kb KB/s"
 }

@@ -14,6 +14,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import com.dayl.engine.api.RateLimiter
 import com.dayl.engine.api.RetryPolicy
 import com.dayl.engine.api.TaskPolicy
 import java.util.concurrent.ConcurrentHashMap
@@ -113,6 +114,7 @@ class HttpDownloader(
         RandomAccessFile(file, "rw").use { it.setLength(total) }
 
         val counts = LongArray(segments.size) { segments[it].downloaded }
+        val rateLimiter = if (policy.rateLimitBytesPerSec > 0) RateLimiter(policy.rateLimitBytesPerSec) else null
         val semaphore = Semaphore(maxConcurrentSegments)
         val ticker = launch {
             while (isActive) {
@@ -129,7 +131,7 @@ class HttpDownloader(
                 segments.forEachIndexed { i, segment ->
                     launch(Dispatchers.IO) {
                         semaphore.withPermit {
-                            downloadSegment(url, file, segment, etag, lastModified, counts, i)
+                            downloadSegment(url, file, segment, etag, lastModified, counts, i, rateLimiter)
                         }
                     }
                 }
@@ -162,6 +164,7 @@ class HttpDownloader(
                 val declared = body.contentLength()
                 var done = 0L
                 var lastEmit = 0L
+                val rateLimiter = if (policy.rateLimitBytesPerSec > 0) RateLimiter(policy.rateLimitBytesPerSec) else null
                 val buffer = ByteArray(64 * 1024)
 
                 file.outputStream().use { output ->
@@ -171,6 +174,7 @@ class HttpDownloader(
                             if (read < 0) break
                             output.write(buffer, 0, read)
                             done += read
+                            rateLimiter?.acquire(read)
                             val now = System.currentTimeMillis()
                             if (now - lastEmit > 400) {
                                 lastEmit = now
@@ -196,13 +200,14 @@ class HttpDownloader(
         etag: String?,
         lastModified: String?,
         counts: LongArray,
-        index: Int
+        index: Int,
+        rateLimiter: RateLimiter?
     ) {
         var attempt = 0
         while (true) {
             attempt++
             try {
-                downloadSegmentOnce(url, file, segment, etag, lastModified, counts, index)
+                downloadSegmentOnce(url, file, segment, etag, lastModified, counts, index, rateLimiter)
                 return
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -226,7 +231,8 @@ class HttpDownloader(
         etag: String?,
         lastModified: String?,
         counts: LongArray,
-        index: Int
+        index: Int,
+        rateLimiter: RateLimiter?
     ) {
         val from = segment.start + counts[index]
         if (from > segment.end) return
@@ -266,6 +272,7 @@ class HttpDownloader(
                         if (read < 0) break
                         raf.write(buffer, 0, read)
                         counts[index] += read.toLong()
+                        rateLimiter?.acquire(read)
                     }
                 }
                 val expected = segment.end - from + 1

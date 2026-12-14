@@ -21,7 +21,8 @@ data class RetryPolicy(
 data class TaskPolicy(
     val retry: RetryPolicy = RetryPolicy(),
     val maxSegments: Int = 4,
-    val maxConnectionsPerHost: Int = 4
+    val maxConnectionsPerHost: Int = 4,
+    val rateLimitBytesPerSec: Long = 0
 ) {
     companion object {
         val Default = TaskPolicy()

@@ -75,6 +75,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setBackgroundResume(value) }
     }
 
+    fun setDownloadLimitKb(value: Int) {
+        viewModelScope.launch { settingsRepository.setDownloadLimitKb(value) }
+    }
+
     fun setMaxConcurrent(value: Int) {
         viewModelScope.launch { settingsRepository.setMaxConcurrent(value) }
     }
