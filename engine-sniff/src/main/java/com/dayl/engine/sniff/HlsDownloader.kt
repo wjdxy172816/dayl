@@ -69,33 +69,59 @@ class HlsDownloader(
             playlist.segments.isEmpty() -> throw SniffException("M3U8_EMPTY")
         }
 
+        val doneSequences = prepareResume(dir, playlistText, playlist.segments.map { it.sequence }.toSet())
         val keyBytes = playlist.key?.let { downloadKey(it.uri, headers) }
         val fmp4 = playlist.mapUri != null
         val initFile: File? = playlist.mapUri?.let { mapUrl ->
             val file = File(dir, "init.mp4")
-            file.writeBytes(fetchBytesRetry(mapUrl, headers))
+            val tmp = File(dir, "init.mp4.tmp")
+            tmp.writeBytes(fetchBytesRetry(mapUrl, headers))
+            if (file.exists()) file.delete()
+            if (!tmp.renameTo(file)) {
+                file.writeBytes(tmp.readBytes())
+                tmp.delete()
+            }
             file
         }
         val total = playlist.segments.size
         val downloadedBytes = java.util.concurrent.atomic.AtomicLong(0)
-        var done = 0
+        val doneCounter = java.util.concurrent.atomic.AtomicInteger(0)
+        val doneLock = Any()
         val semaphore = Semaphore(maxConcurrentSegments)
 
         val parts = coroutineScope {
             playlist.segments.map { segment ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
+                        val file = File(dir, "seg_${segment.sequence}.ts")
+                        val reusable = doneSequences.contains(segment.sequence) && file.exists() && file.length() > 0
+                        if (reusable) {
+                            val bytesSoFar = downloadedBytes.addAndGet(file.length())
+                            val done = doneCounter.incrementAndGet()
+                            val estimatedTotal = if (done > 0) bytesSoFar / done * total else 0L
+                            onProgress(bytesSoFar, estimatedTotal)
+                            return@withPermit file
+                        }
+
                         val bytes = fetchBytesRetry(segment.url, headers)
                         val decrypted = if (keyBytes != null && playlist.key != null) {
                             decrypt(bytes, keyBytes, playlist.key.ivHex, segment.sequence)
                         } else {
                             bytes
                         }
-                        val file = File(dir, "seg_${segment.sequence}.ts")
-                        file.writeBytes(decrypted)
+                        val tmp = File(dir, "seg_${segment.sequence}.ts.tmp")
+                        tmp.writeBytes(decrypted)
+                        if (file.exists()) file.delete()
+                        if (!tmp.renameTo(file)) {
+                            file.writeBytes(decrypted)
+                            tmp.delete()
+                        }
+                        synchronized(doneLock) {
+                            File(dir, "done.txt").appendText("${segment.sequence}\n")
+                        }
                         rateLimiter?.acquire(decrypted.size)
-                        done += 1
                         val bytesSoFar = downloadedBytes.addAndGet(decrypted.size.toLong())
+                        val done = doneCounter.incrementAndGet()
                         val estimatedTotal = if (done > 0) bytesSoFar / done * total else 0L
                         onProgress(bytesSoFar, estimatedTotal)
                         file
@@ -133,7 +159,40 @@ class HlsDownloader(
         if (!ok) throw SniffException("MERGE_FAILED")
         initFile?.delete()
         parts.forEach { it.delete() }
+        File(dir, "done.txt").delete()
+        File(dir, "playlist.m3u8").delete()
         output
+    }
+
+    /**
+     * 恢复前校验播放列表：
+     * - 与上次一致 → 复用 done.txt 里记录且文件存在的分片；
+     * - 变化 → 清空旧分片，整体重来（避免拼错）。
+     */
+    private fun prepareResume(dir: File, playlistText: String, currentSequences: Set<Int>): Set<Int> {
+        val marker = File(dir, "playlist.m3u8")
+        val previous = if (marker.exists()) runCatching { marker.readText() }.getOrNull() else null
+        if (previous != null && previous != playlistText) {
+            dir.listFiles()?.forEach { file ->
+                if (file.name.startsWith("seg_") || file.name == "done.txt" || file.name == "init.mp4") {
+                    file.delete()
+                }
+            }
+        }
+        if (previous != playlistText) {
+            val tmp = File(dir, "playlist.m3u8.tmp")
+            tmp.writeText(playlistText)
+            if (marker.exists()) marker.delete()
+            if (!tmp.renameTo(marker)) {
+                marker.writeText(playlistText)
+                tmp.delete()
+            }
+        }
+        val done = File(dir, "done.txt")
+        if (!done.exists()) return emptySet()
+        return runCatching {
+            done.readLines().mapNotNull { it.trim().toIntOrNull() }.filter { it in currentSequences }.toSet()
+        }.getOrDefault(emptySet())
     }
 
     private suspend fun fetchTextRetry(url: String, headers: Map<String, String>): String =

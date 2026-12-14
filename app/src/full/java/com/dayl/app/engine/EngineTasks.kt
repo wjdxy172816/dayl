@@ -139,6 +139,8 @@ object EngineTasks {
                     }
                     video.delete()
                     audio.delete()
+                    File(video.path + ".done").delete()
+                    File(audio.path + ".done").delete()
                     if (!ok) throw SiteException("MERGE_FAILED", "音视频合并失败")
                 }
 
@@ -149,7 +151,10 @@ object EngineTasks {
                         }
                     }
                     val ok = FfmpegMerger.mergeTs(parts, dir, output)
-                    parts.forEach { it.delete() }
+                    parts.forEach {
+                        it.delete()
+                        File(it.path + ".done").delete()
+                    }
                     if (!ok) throw SiteException("MERGE_FAILED", "分段合并失败")
                 }
 
@@ -166,6 +171,7 @@ object EngineTasks {
             service.repository.updateStatus(id, TaskStatus.VERIFYING, null)
             val size = output.length()
             val exported = MediaStoreExporter.export(service, output) ?: output.absolutePath
+            File(output.path + ".done").delete()
             service.repository.markCompleted(id, exported, size)
             logEvent(service, id, task, "COMPLETE")
             service.updateNotification()
@@ -228,35 +234,94 @@ object EngineTasks {
         headers: Map<String, String>,
         target: File
     ) {
-        val request = Request.Builder().url(url).apply {
-            headers.forEach { (key, value) -> header(key, value) }
-        }.build()
+        val part = File(target.path + ".part")
+        val doneMarker = File(target.path + ".done")
+        // 只有带完成标记的最终文件才可信；旧版本/半成品直接重下
+        if (target.exists() && doneMarker.exists()) return
+        if (target.exists()) target.delete()
+        if (!target.exists()) doneMarker.delete()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw SiteException("HTTP_${response.code}")
-            val body = response.body ?: throw SiteException("SITE_NO_STREAM", "空响应")
-            val total = body.contentLength()
-            var done = 0L
-            var lastEmit = 0L
-            target.outputStream().use { output ->
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        done += read
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastEmit > 700) {
-                            lastEmit = now
-                            reportProgress(service, id, done, total)
+        var existing = if (part.exists()) part.length() else 0L
+        if (existing > 0) {
+            Log.d(TAG, "native media resume ${target.name} from $existing")
+            service.running[id] = existing to -1L
+            service.repository.updateProgress(id, existing, -1, 0, 0)
+        }
+
+        while (true) {
+            val builder = Request.Builder().url(url).apply {
+                headers.forEach { (key, value) -> header(key, value) }
+                header("Accept-Encoding", "identity")
+                if (existing > 0) header("Range", "bytes=$existing-")
+            }
+            val response = client.newCall(builder.build()).execute()
+            try {
+                if (response.code == 416 && existing > 0) {
+                    // 本地 .part 比远端还长，只能重来
+                    part.delete()
+                    existing = 0
+                    continue
+                }
+                if (!response.isSuccessful) throw SiteException("HTTP_${response.code}")
+
+                val body = response.body ?: throw SiteException("SITE_NO_STREAM", "空响应")
+                val append = response.code == 206 && existing > 0
+                if (response.code == 206) {
+                    val contentRange = response.header("Content-Range")
+                    val start = contentRange?.substringAfter("bytes ")?.substringBefore('-')?.toLongOrNull()
+                    if (start != null && start != existing) {
+                        // 区间起点对不上，丢弃本地进度重来
+                        part.delete()
+                        existing = 0
+                        continue
+                    }
+                } else if (existing > 0) {
+                    // 服务器忽略了 Range，返回 200：从头写
+                    part.delete()
+                    existing = 0
+                }
+
+                val total = contentRangeTotal(response.header("Content-Range"))
+                    ?: body.contentLength().takeIf { it > 0 }?.plus(existing)
+                    ?: -1L
+
+                var done = existing
+                var lastEmit = 0L
+                java.io.FileOutputStream(part, append).use { output ->
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            done += read
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastEmit > 700) {
+                                lastEmit = now
+                                reportProgress(service, id, done, total)
+                            }
                         }
                     }
                 }
+                if (total > 0 && part.length() != total) {
+                    throw java.io.IOException("native media incomplete: ${part.length()}/$total")
+                }
+                target.delete()
+                if (!part.renameTo(target)) {
+                    target.writeBytes(part.readBytes())
+                    part.delete()
+                }
+                doneMarker.writeText("ok")
+                reportProgress(service, id, total.takeIf { it > 0 } ?: done, total.takeIf { it > 0 } ?: done)
+                return
+            } finally {
+                response.close()
             }
-            reportProgress(service, id, done, total)
         }
     }
+
+    private fun contentRangeTotal(header: String?): Long? =
+        header?.substringAfter('/', "")?.toLongOrNull()
 
     private suspend fun reportProgress(service: DownloadService, id: Long, downloaded: Long, total: Long) {
         service.running[id] = downloaded to total
