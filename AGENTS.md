@@ -60,6 +60,7 @@ $env:GRADLE_USER_HOME = 'D:\gradle'
 - `base` 包内没有 `libtorrent4j.so`，dex 里也搜不到 `BtEngine`/`HlsDownloader`（可用作合规验证）。
 ## 站点解析（native）测试注意
 
-- 哔哩哔哩必须直连：系统 VPN（Clash tun）会让 B 站返回 -404/412；测试前用 `adb shell am force-stop com.example.laomao` 停 VPN，测完 `monkey -p com.example.laomao -c android.intent.category.LAUNCHER 1` 恢复。
-- YouTube 必须开 VPN：`visitorData` 和 `manifest.googlevideo.com` 都需要代理。
-- 参考基准：`BV1GJ411x7h7` → 26.3 MB / 212s；`youtube.com/shorts/g5tDjVFMoDo` → 10.2 MB / 15.6s。
+- 国内站点必须直连：系统 VPN（tun 模式）会让接口返回 -404/412；测试前用 `adb shell am force-stop <VPN 包名>` 停 VPN，测完用 `monkey -p <VPN 包名> -c android.intent.category.LAUNCHER 1` 恢复。
+- 海外站点必须开 VPN：`visitorData` 等接口和媒体清单域名都需要代理。
+- 参考基准：国内 `BV1GJ411x7h7` → 26.3 MB / 212s；海外 `shorts/<视频 ID>` → 10.2 MB / 15.6s。
+- 文档里只保留路径/ID，不写具体主机地址；需要复现时由执行者按上述规则自行补全。
