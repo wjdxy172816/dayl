@@ -10,5 +10,6 @@ class DaylApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        Thread { com.dayl.app.export.MediaStoreExporter.cleanupPending(this) }.start()
     }
 }

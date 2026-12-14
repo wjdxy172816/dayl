@@ -162,6 +162,7 @@ class DownloadService : Service() {
                     runCatching { contentResolver.delete(Uri.parse(path), null, null) }
                 } else {
                     File(path).deleteRecursively()
+                    File("$path.part").delete()
                 }
             }
             File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "bt/$id").deleteRecursively()
@@ -225,14 +226,28 @@ class DownloadService : Service() {
                 return
             }
 
-            val file = task.filePath?.takeIf { !it.startsWith("content://") }?.let { File(it) }
+            if (!hasEnoughSpace(probe.totalBytes)) {
+                repository.updateStatus(id, TaskStatus.FAILED, "DISK_FULL")
+                return
+            }
+
+            val finalFile = task.filePath?.takeIf { !it.startsWith("content://") }?.let { File(it) }
                 ?: defaultFile(task)
+            val file = File(finalFile.path + ".part")
             val changed = task.etag != null && probe.etag != null && task.etag != probe.etag
             var segments = if (changed) emptyList() else repository.getSegments(id)
 
             if (changed) {
                 file.delete()
+                finalFile.delete()
                 repository.saveSegments(id, emptyList())
+            } else if (segments.isEmpty()) {
+                // 新任务：清掉同名残留
+                file.delete()
+                finalFile.delete()
+            } else if (!file.exists() && finalFile.exists()) {
+                // 兼容旧版本直接写最终文件的情况
+                finalFile.renameTo(file)
             }
 
             if (segments.isEmpty()) {
@@ -286,7 +301,12 @@ class DownloadService : Service() {
                 }
             }
 
-            val exportedPath = MediaStoreExporter.export(this@DownloadService, file) ?: file.absolutePath
+            finalFile.delete()
+            if (!file.renameTo(finalFile)) {
+                file.copyTo(finalFile, overwrite = true)
+                file.delete()
+            }
+            val exportedPath = MediaStoreExporter.export(this@DownloadService, finalFile) ?: finalFile.absolutePath
             repository.markCompleted(id, exportedPath, probe.totalBytes)
             updateNotification()
         } catch (cancel: CancellationException) {
@@ -315,8 +335,10 @@ class DownloadService : Service() {
         downloader: HttpDownloader,
         probe: ProbeResult
     ) {
-        val file = defaultFile(task)
-        file.parentFile?.mkdirs()
+        val finalFile = defaultFile(task)
+        finalFile.parentFile?.mkdirs()
+        val file = File(finalFile.path + ".part")
+        file.delete()
 
         repository.updateMeta(id, probe.etag ?: task.etag, probe.lastModified ?: task.lastModified, -1)
         repository.updateStatus(id, TaskStatus.DOWNLOADING, null)
@@ -346,8 +368,13 @@ class DownloadService : Service() {
             }
         }
 
-        val size = file.length()
-        val exportedPath = MediaStoreExporter.export(this, file) ?: file.absolutePath
+        finalFile.delete()
+        if (!file.renameTo(finalFile)) {
+            file.copyTo(finalFile, overwrite = true)
+            file.delete()
+        }
+        val size = finalFile.length()
+        val exportedPath = MediaStoreExporter.export(this, finalFile) ?: finalFile.absolutePath
         repository.markCompleted(id, exportedPath, size)
         updateNotification()
     }
@@ -358,6 +385,14 @@ class DownloadService : Service() {
         val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
         return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    internal fun hasEnoughSpace(required: Long): Boolean {
+        if (required <= 0) return true
+        val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+        val stat = android.os.StatFs(dir.absolutePath)
+        val need = required + required / 20 + 50L * 1024 * 1024
+        return stat.availableBytes > need
     }
 
     private fun defaultFile(task: TaskEntity): File {

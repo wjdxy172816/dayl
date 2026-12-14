@@ -24,6 +24,7 @@ object ErrorGuide {
         "HTTP_412" -> Guidance("站点风控（412）", "关闭 VPN/代理后重试")
         "HTTP_429" -> Guidance("请求过于频繁", "稍后再试")
         "RESOURCE_CHANGED" -> Guidance("远端文件已变化", "点击重试会重新下载")
+        "SEGMENT_TRUNCATED" -> Guidance("分片不完整", "网络不稳定，点击重试")
         "TOTAL_UNKNOWN" -> Guidance("服务器未返回大小", "已支持流式下载，可重试")
         "DISK_FULL" -> Guidance("磁盘空间不足", "清理下载目录后重试")
         "UNSUPPORTED" -> Guidance("轻量版不支持该功能", "安装完整版再试")

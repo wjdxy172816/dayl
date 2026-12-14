@@ -8,7 +8,7 @@ Android 本地下载工具。
 | 种子 / 磁力 | `:engine-torrent` | 已实现（M2）：磁力/种子、进度、暂停删除、导出到 Download/<种子名>/ |
 | 网页嗅探 | `:engine-sniff` | 已实现（M3）：WebView 抓流、HLS 下载/AES-128/MediaMuxer 合并 |
 
-- 直链下载：有 Content-Length 时分片并发 + 断点续传；无 Content-Length（chunked）自动切换流式下载
+- 直链下载：有 Content-Length 时分片并发 + 断点续传；无 Content-Length（chunked）自动切换流式下载`n- 可靠性（R1）：分片字节数与 Content-Range 校验、磁盘空间预检、BT 文件名路径清洗、`.part` 原子落盘、启动清理残留 pending
 - 站点解析（full）：常见视频站点的专用提取器，产出 `Plan`（hls / pair / direct / parts）后复用下载与 ffmpeg 合并
   - 只做「能下就下」：不登录、不选画质、不保证清晰度，拿到匿名可访问的流即可
   - 站点 A（API + DASH 双轨）：需直连，VPN 出口会被风控

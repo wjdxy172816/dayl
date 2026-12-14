@@ -97,4 +97,85 @@ class HttpDownloaderTest {
             file.delete()
         }
     }
+
+    @Test
+    fun wrongContentRangeFailsWithSegmentTruncated() = runBlocking {
+        val payload = ByteArray(4096) { it.toByte() }
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/bad") { exchange ->
+            if ("HEAD".equals(exchange.requestMethod, ignoreCase = true)) {
+                exchange.sendResponseHeaders(405, -1)
+                exchange.close()
+                return@createContext
+            }
+            val range = exchange.requestHeaders.getFirst("Range")
+            val start = range?.substringAfter("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0L
+            val end = range?.substringAfter('-')?.toLongOrNull() ?: (payload.size - 1L)
+            val body = payload.copyOfRange(start.toInt(), (end + 1).toInt())
+            // 故意返回错误区间
+            exchange.responseHeaders.add("Content-Range", "bytes 0-0/${payload.size}")
+            exchange.sendResponseHeaders(206, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        http.start()
+
+        val file = Files.createTempFile("dayl-badrange", ".bin").toFile()
+        try {
+            val events = HttpDownloader().download(
+                url = "http://127.0.0.1:${http.address.port}/bad",
+                file = file,
+                total = payload.size.toLong(),
+                etag = null,
+                lastModified = null,
+                segments = listOf(SegmentPlan(0, 0, payload.size - 1L))
+            ).toList()
+
+            val failure = events.filterIsInstance<DownloadEvent.Failed>().firstOrNull()
+            assertTrue("应返回失败事件", failure != null)
+            assertEquals("SEGMENT_TRUNCATED", failure!!.code)
+        } finally {
+            http.stop(0)
+            file.delete()
+        }
+    }
+
+    @Test
+    fun truncatedBodyFailsInsteadOfCompleting() = runBlocking {
+        val payload = ByteArray(4096) { it.toByte() }
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/short") { exchange ->
+            if ("HEAD".equals(exchange.requestMethod, ignoreCase = true)) {
+                exchange.sendResponseHeaders(405, -1)
+                exchange.close()
+                return@createContext
+            }
+            val range = exchange.requestHeaders.getFirst("Range")
+            val start = range?.substringAfter("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0L
+            val end = range?.substringAfter('-')?.toLongOrNull() ?: (payload.size - 1L)
+            val body = payload.copyOfRange(start.toInt(), (end + 1).toInt())
+            exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${payload.size}")
+            // 声明完整长度，但只写一半就关闭
+            exchange.sendResponseHeaders(206, body.size.toLong())
+            exchange.responseBody.use { it.write(body, 0, body.size / 2) }
+        }
+        http.start()
+
+        val file = Files.createTempFile("dayl-short", ".bin").toFile()
+        try {
+            val events = HttpDownloader().download(
+                url = "http://127.0.0.1:${http.address.port}/short",
+                file = file,
+                total = payload.size.toLong(),
+                etag = null,
+                lastModified = null,
+                segments = listOf(SegmentPlan(0, 0, payload.size - 1L))
+            ).toList()
+
+            assertTrue("截断响应必须失败", events.any { it is DownloadEvent.Failed })
+            assertTrue("不能产生 Completed 事件", events.none { it is DownloadEvent.Completed })
+        } finally {
+            http.stop(0)
+            file.delete()
+        }
+    }
 }

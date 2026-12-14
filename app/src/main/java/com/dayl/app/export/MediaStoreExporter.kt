@@ -40,13 +40,60 @@ object MediaStoreExporter {
     /** 种子任务通常是目录（多文件），按原目录结构导出到 Download/<torrent>/ 下。 */
     fun exportDirectory(context: Context, dir: File, rootName: String = dir.name): String? {
         if (!dir.isDirectory) return null
+        val safeRoot = sanitizeSegment(rootName)
         var exported = 0
         dir.walkTopDown().filter { it.isFile }.forEach { file ->
             val parent = file.relativeTo(dir).parentFile?.path?.replace('\\', '/') ?: ""
             val relativeDir = parent.removePrefix(rootName).trimStart('/')
-            if (exportFile(context, file, rootName, relativeDir) != null) exported++
+            // 拒绝路径穿越、空名和非法字符
+            if (!isSafeRelative(relativeDir) || !isSafeSegment(file.name)) {
+                Log.w(TAG, "skip unsafe entry: $relativeDir/${file.name}")
+                return@forEach
+            }
+            if (exportFile(context, file, safeRoot, relativeDir) != null) exported++
         }
-        return if (exported > 0) "${Environment.DIRECTORY_DOWNLOADS}/$rootName" else null
+        return if (exported > 0) "${Environment.DIRECTORY_DOWNLOADS}/$safeRoot" else null
+    }
+
+    /** 清理本应用残留的 IS_PENDING 条目（进程被杀后常见）。 */
+    fun cleanupPending(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        runCatching {
+            val resolver = context.contentResolver
+            val ids = mutableListOf<Long>()
+            resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID),
+                "${MediaStore.Downloads.IS_PENDING} = 1",
+                null,
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) ids.add(cursor.getLong(0))
+            }
+            ids.forEach { id ->
+                resolver.delete(
+                    ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id),
+                    null,
+                    null
+                )
+            }
+            if (ids.isNotEmpty()) Log.d(TAG, "cleanupPending removed ${ids.size}")
+        }.onFailure { Log.w(TAG, "cleanupPending failed", it) }
+    }
+
+    private fun sanitizeSegment(raw: String): String =
+        raw.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().ifBlank { "download" }
+
+    private fun isSafeSegment(name: String): Boolean {
+        if (name.isBlank() || name == "." || name == "..") return false
+        if (name.contains('/') || name.contains('\\')) return false
+        return name.none { it.code < 0x20 }
+    }
+
+    private fun isSafeRelative(path: String): Boolean {
+        if (path.startsWith("/")) return false
+        if (path.isEmpty()) return true
+        return path.split('/').all { isSafeSegment(it) }
     }
 
     private fun exportFile(context: Context, source: File, rootName: String, relativeDir: String): String? {

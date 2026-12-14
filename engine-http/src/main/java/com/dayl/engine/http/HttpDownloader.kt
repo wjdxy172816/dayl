@@ -44,6 +44,9 @@ sealed interface DownloadEvent {
 
 class ResourceChangedException : IOException("远端资源已变化")
 
+/** 响应区间与请求不一致，或实际字节数不足。 */
+class SegmentTruncatedException : IOException("分片不完整")
+
 class HttpStatusException(val status: Int) : IOException("HTTP $status")
 
 /**
@@ -203,12 +206,18 @@ class HttpDownloader(
             raf.seek(from)
             client.newCall(request).execute().use { response ->
                 when (response.code) {
-                    206 -> Unit
+                    206 -> {
+                        val contentRange = response.header("Content-Range")
+                        if (contentRange != null && !rangeMatches(contentRange, from, segment.end)) {
+                            throw SegmentTruncatedException()
+                        }
+                    }
                     200 -> throw ResourceChangedException()
                     416 -> return
                     else -> throw IOException("HTTP ${response.code}")
                 }
                 val body = response.body ?: throw IOException("响应体为空")
+                val before = counts[index]
                 body.byteStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -218,12 +227,15 @@ class HttpDownloader(
                         counts[index] += read.toLong()
                     }
                 }
+                val expected = segment.end - from + 1
+                if (counts[index] - before != expected) throw SegmentTruncatedException()
                 raf.channel.force(true)
             }
         }
     }
 
     private fun codeOf(e: Throwable): String = when {
+        e is SegmentTruncatedException -> "SEGMENT_TRUNCATED"
         e is ResourceChangedException -> "RESOURCE_CHANGED"
         e.message?.contains("HTTP 401") == true -> "HTTP_401"
         e.message?.contains("HTTP 403") == true -> "HTTP_403"
@@ -239,6 +251,13 @@ class HttpDownloader(
             .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+
+        private fun rangeMatches(header: String, from: Long, to: Long): Boolean {
+            val match = Regex("bytes\\s+(\\d+)-(\\d+)/").find(header) ?: return false
+            val start = match.groupValues[1].toLongOrNull() ?: return false
+            val end = match.groupValues[2].toLongOrNull() ?: return false
+            return start == from && end == to
+        }
 
         fun planSegments(total: Long, maxSegments: Int = 4): List<SegmentPlan> {
             if (total <= 0) return emptyList()

@@ -430,6 +430,11 @@ object EngineTasks {
 
             val active = engine().open(task.uri, torrentBytes, dir)
                 ?: throw IllegalStateException("TORRENT_NO_META")
+            if (!service.hasEnoughSpace(active.totalBytes)) {
+                active.cancel()
+                service.repository.updateStatus(id, TaskStatus.FAILED, "DISK_FULL")
+                return
+            }
             download = active
             torrents[id] = active
 
