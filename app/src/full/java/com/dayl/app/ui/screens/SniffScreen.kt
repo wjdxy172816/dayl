@@ -62,7 +62,7 @@ fun SniffScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var address by remember { mutableStateOf("https://test-streams.mux.dev/") }
+    var address by remember { mutableStateOf("https://www.youtube.com/watch?v=IKEfDQ11l48") }
     var input by remember { mutableStateOf(address) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val captured = remember { mutableStateListOf<CapturedStream>() }
