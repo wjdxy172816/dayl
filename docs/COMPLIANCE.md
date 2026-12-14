@@ -43,15 +43,29 @@ Android 10+ 通过 MediaStore 写入系统下载目录，不申请全盘存储�
 
 ## 4. 第三方组件
 
-| 组件 | 版本 | 许可 |
-|---|---|---|
-| libtorrent4j | 2.1.0-35 | BSD-3-Clause |
-| libtorrent（随 libtorrent4j 原生库） | 2.1.x | BSD-3-Clause |
-| OkHttp | 5.5.1 | Apache-2.0 |
-| AndroidX / Jetpack Compose | BOM 2026.12.00 | Apache-2.0 |
-| Room | 2.8.5 | Apache-2.0 |
-| DataStore | 1.3.0 | Apache-2.0 |
-| Kotlin / kotlinx.coroutines | 2.2.10 / 1.11.0 | Apache-2.0 |
+| 组件 | 版本 | 许可 | 使用方 |
+|---|---|---|---|
+| libtorrent4j（Java 封装） | 2.1.0-35 | MIT | 仅 full：BT/磁力 |
+| libtorrent（原生库，静态打进 .so） | 2.1.x | BSD-3-Clause | 仅 full：BT/磁力 |
+| OpenSSL（静态链接进 libtorrent4j.so，已检出符号） | 3.x 或 1.1.1 | Apache-2.0（3.x）/ OpenSSL+SSLeay（1.1.1） | 仅 full：BT/磁力 |
+| Boost（libtorrent 依赖，发布前需确认是否静态链接） | — | BSL-1.0 | 仅 full：BT/磁力 |
+| OkHttp | 5.5.1 | Apache-2.0 | 直链、嗅探分片、代理 |
+| Okio | 3.x | Apache-2.0 | 同上（OkHttp 依赖） |
+| AndroidX / Jetpack Compose / Room / DataStore / Lifecycle | BOM 2026.12.00 等 | Apache-2.0 | 全部版本 |
+| Kotlin 标准库 / kotlinx.coroutines | 2.2.10 / 1.11.0 | Apache-2.0 | 全部版本 |
+| jspecify / listenablefuture / annotations | 随依赖 | Apache-2.0 | 全部版本 |
+
+Android 平台 API（WebView、MediaExtractor、MediaMuxer、MediaStore、Notification）属于系统组件，随 OS 分发，应用本身不承担再分发义务。
+
+### 许可义务
+
+- **Apache-2.0**：随包提供许可证全文；保留上游 NOTICE（如有）；如修改代码需说明。本项目未修改这些库。
+- **MIT（libtorrent4j）**：保留版权声明与许可声明。
+- **BSD-3（libtorrent）**：保留版权声明、三条款与免责声明；不得用作者名义背书。
+- **OpenSSL**：附对应版本许可证全文。
+- 全项目**不含 GPL/LGPL 组件**（未引入 ffmpeg；TS→MP4 用系统 MediaMuxer）。
+
+发布前应生成 `THIRD_PARTY_LICENSES.txt` 并随 APK 或应用内「关于 → 开源许可」提供。`base` 版本只包含 Apache-2.0 组件，`full` 额外包含上表前三/四项。
 
 M3 的 TS→MP4 合并使用系统 `MediaExtractor` / `MediaMuxer`，不引入 ffmpeg，因此没有 GPL/LGPL 传递问题。
 
