@@ -158,13 +158,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun com.dayl.core.db.TaskEntity.toUi(): TaskUi {
         val total = totalBytes
-        val progress = if (total > 0) ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100) else 0
+        val completed = status == TaskStatus.COMPLETED.name
+        val progress = when {
+            completed -> 100
+            total > 0 -> ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100)
+            else -> 0
+        }
         return TaskUi(
             id = id,
             type = runCatching { DownloadType.valueOf(type) }.getOrDefault(DownloadType.HTTP),
             name = name,
             sizeLabel = if (total > 0) formatBytes(total) else "—",
-            downloadedLabel = formatBytes(downloadedBytes),
+            downloadedLabel = formatBytes(if (completed) maxOf(downloadedBytes, total) else downloadedBytes),
             progress = progress,
             speedLabel = if (speedBps > 0) formatSpeed(speedBps) else "",
             etaLabel = if (etaSeconds > 0) formatEta(etaSeconds) else "",
