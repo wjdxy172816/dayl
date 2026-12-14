@@ -1,6 +1,7 @@
 package com.dayl.app.ui.screens
 
 import android.annotation.SuppressLint
+import android.util.Log
 import android.graphics.Bitmap
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.dayl.app.BuildConfig
 import com.dayl.app.R
 import com.dayl.core.ui.theme.DaylPalette
 import org.json.JSONObject
@@ -69,6 +71,25 @@ fun SniffScreen(
         if (!isMediaUrl(url)) return
         if (captured.any { it.url == url }) return
         captured.add(0, CapturedStream(url, headers))
+    }
+
+    fun runScan(view: WebView) {
+        view.evaluateJavascript(SCAN_JS) { result ->
+            val base = view.url ?: address
+            val found = PageScanner.extract(result, base)
+            var added = 0
+            found.forEach { url ->
+                if (isMediaUrl(url)) {
+                    if (captured.none { it.url == url }) {
+                        captured.add(0, CapturedStream(url, emptyMap()))
+                        added++
+                    }
+                } else {
+                    Log.d("DaylSniff", "scan non-media candidate: $url")
+                }
+            }
+            onMessage(if (added > 0) "扫描到 $added 个新媒体地址" else "未扫描到新媒体地址，可在页面里点播放后再试")
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -116,6 +137,16 @@ fun SniffScreen(
             ) {
                 Text("打开", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DaylPalette.Card)
+                    .border(1.dp, DaylPalette.Brand, RoundedCornerShape(10.dp))
+                    .clickable { webView?.let { runScan(it) } }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("扫描", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Brand)
+            }
         }
 
         AndroidView(
@@ -136,6 +167,7 @@ fun SniffScreen(
                             request: WebResourceRequest?
                         ): WebResourceResponse? {
                             val url = request?.url?.toString() ?: return null
+                            if (BuildConfig.DEBUG) Log.d("DaylSniff", "request: $url")
                             if (isMediaUrl(url)) {
                                 val headers = request.requestHeaders ?: emptyMap()
                                 view?.post { capture(url, headers) }
@@ -154,6 +186,7 @@ fun SniffScreen(
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             view?.evaluateJavascript(HOOK_JS, null)
+                            view?.postDelayed({ view.let { runScan(it) } }, 1500)
                         }
                     }
                     loadUrl(address)
@@ -270,5 +303,18 @@ private const val HOOK_JS = """
       return origOpen.apply(this, arguments);
     };
   } catch(e) {}
+})();
+"""
+private const val SCAN_JS = """
+(function(){
+  var perf = [];
+  try { performance.getEntriesByType('resource').forEach(function(e){ perf.push(e.name); }); } catch(e) {}
+  var frames = [];
+  document.querySelectorAll('iframe').forEach(function(f){ if (f.src) frames.push(f.src); });
+  var extra = '';
+  document.querySelectorAll('iframe').forEach(function(f){
+    try { if (f.contentDocument && f.contentDocument.documentElement) extra += '\n' + f.contentDocument.documentElement.outerHTML; } catch(e) {}
+  });
+  return JSON.stringify({ html: document.documentElement.outerHTML + extra, perf: perf, iframes: frames });
 })();
 """
