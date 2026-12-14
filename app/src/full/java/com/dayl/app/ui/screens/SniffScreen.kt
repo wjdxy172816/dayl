@@ -62,7 +62,7 @@ fun SniffScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var address by remember { mutableStateOf("https://www.youtube.com/watch?v=IKEfDQ11l48") }
+    var address by remember { mutableStateOf("") }
     var input by remember { mutableStateOf(address) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val captured = remember { mutableStateListOf<CapturedStream>() }
@@ -177,7 +177,7 @@ fun SniffScreen(
 
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
-                            if (url != null) {
+                            if (url != null && url != "about:blank") {
                                 address = url
                                 input = url
                             }
@@ -185,11 +185,12 @@ fun SniffScreen(
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
+                            if (url == null || url == "about:blank") return
                             view?.evaluateJavascript(HOOK_JS, null)
                             view?.postDelayed({ view.let { runScan(it) } }, 1500)
                         }
                     }
-                    loadUrl(address)
+                    if (address.isNotBlank()) loadUrl(address) else loadUrl("about:blank")
                 }.also { webView = it }
             },
             update = { },
