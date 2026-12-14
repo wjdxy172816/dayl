@@ -87,6 +87,12 @@ class DownloadService : Service() {
                 deleteTask(id)
                 stopIfIdle()
             }
+            ACTION_CONVERT_MP4 -> {
+                if (id <= 0) return START_NOT_STICKY
+                startForegroundIfNeeded()
+                convertTask(id)
+            }
+            ACTION_APPLY_SELECTION -> applySelection(id)
         }
         return START_NOT_STICKY
     }
@@ -115,6 +121,26 @@ class DownloadService : Service() {
         jobs.remove(id)
         scope.launch {
             repository.updateStatus(id, TaskStatus.PAUSED, null)
+        }
+    }
+
+    private fun convertTask(id: Long) {
+        scope.launch {
+            val task = repository.getTask(id) ?: return@launch
+            Log.d(TAG, "convert task $id name=${task.name} path=${task.filePath}")
+            repository.updateStatus(id, TaskStatus.VERIFYING, null)
+            val result = runCatching { EngineTasks.convertToMp4(this@DownloadService, task) }
+                .onFailure { Log.w(TAG, "convert failed", it) }
+                .getOrNull()
+            Log.d(TAG, "convert result: ${result?.name} ${result?.path}")
+            if (result == null) {
+                repository.updateStatus(id, TaskStatus.FAILED, "CONVERT_FAILED")
+            } else {
+                repository.updateFileInfo(id, result.name, result.path)
+                repository.markCompleted(id, result.path, task.totalBytes.coerceAtLeast(0))
+            }
+            updateNotification()
+            stopIfIdle()
         }
     }
 
@@ -439,6 +465,7 @@ class DownloadService : Service() {
         const val ACTION_PAUSE = "com.dayl.app.action.PAUSE"
         const val ACTION_DELETE = "com.dayl.app.action.DELETE"
         const val ACTION_APPLY_SELECTION = "com.dayl.app.action.APPLY_SELECTION"
+        const val ACTION_CONVERT_MP4 = "com.dayl.app.action.CONVERT_MP4"
 
         fun intent(context: Context, action: String, taskId: Long): Intent =
             Intent(context, DownloadService::class.java).setAction(action).putExtra(EXTRA_TASK_ID, taskId)

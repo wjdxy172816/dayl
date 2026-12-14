@@ -1,5 +1,6 @@
 package com.dayl.app.engine
 
+import android.content.Context
 import com.dayl.app.service.DownloadService
 import com.dayl.core.db.TaskEntity
 import com.dayl.core.settings.AppSettings
@@ -15,6 +16,8 @@ object EngineTasks {
     fun onDelete(id: Long) = Unit
 
     fun applySelection(id: Long, selectedJson: String) = Unit
+
+    suspend fun convertToMp4(context: Context, task: TaskEntity): ConvertedFile? = null
 
     suspend fun runTorrent(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) = Unit
 

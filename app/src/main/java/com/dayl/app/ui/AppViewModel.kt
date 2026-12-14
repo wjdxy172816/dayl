@@ -107,6 +107,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun delete(id: Long) = start(DownloadService.ACTION_DELETE, id)
 
+    fun convertToMp4(id: Long) {
+        start(DownloadService.ACTION_CONVERT_MP4, id)
+        showMessage("正在转换为 MP4…")
+    }
+
     fun updateSelection(id: Long, selected: Set<Int>) {
         viewModelScope.launch {
             repository.updateSelection(id, JSONArray(selected.sorted()).toString())

@@ -161,7 +161,14 @@ fun DaylApp(viewModel: AppViewModel) {
                             showSniff = BuildConfig.FEATURE_SNIFF,
                             onOpenFile = { id -> tasks.firstOrNull { it.id == id }?.let(openFile) }
                         )
-                        1 -> FilesScreen(tasks) { name -> toast("已打开：$name") }
+                        1 -> FilesScreen(
+                    tasks = tasks,
+                    onOpen = { task ->
+                        val result = TaskOpener.open(context, task.filePath)
+                        if (result == OpenResult.MISSING) toast("文件不存在或已被清理")
+                    },
+                    onConvert = { viewModel.convertToMp4(it) }
+                )
                         else -> SettingsScreen(
                             settings = settings,
                             onWifiChange = viewModel::setWifiOnly,

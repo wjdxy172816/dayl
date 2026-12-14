@@ -170,6 +170,7 @@ private fun TaskUi.errorMessage(): String = when (errorLabel) {
     "TOTAL_UNKNOWN" -> "服务器未返回大小"
     "DISK_FULL" -> "磁盘空间不足"
     "UNSUPPORTED" -> "轻量版不支持该功能"
+    "CONVERT_FAILED" -> "转换失败"
     "TORRENT_FAILED" -> "种子下载失败"
     "TORRENT_NO_META" -> "未获取到种子元数据"
     else -> "下载失败"

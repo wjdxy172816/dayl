@@ -1,6 +1,10 @@
 package com.dayl.app.engine
 
+import android.content.ContentValues
+import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.MediaStore
 import android.os.Environment
 import android.os.SystemClock
 import android.util.Log
@@ -13,10 +17,13 @@ import com.dayl.engine.api.SpeedMeter
 import com.dayl.engine.api.TaskStatus
 import com.dayl.engine.http.HttpStatusException
 import com.dayl.engine.sniff.HlsDownloader
+import com.dayl.engine.sniff.FfmpegMerger
 import com.dayl.engine.sniff.SniffException
 import com.dayl.engine.torrent.BtEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,6 +57,77 @@ object EngineTasks {
         torrents[id]?.applySelection(selected)
     }
 
+    /** 把 m3u8/ts 等无法直接查看的文件转成 mp4，并尽力替换原文件。 */
+    suspend fun convertToMp4(context: Context, task: TaskEntity): ConvertedFile? = withContext(Dispatchers.IO) {
+        val current = task.filePath ?: return@withContext null
+        Log.d(TAG, "convertToMp4 current=$current")
+        val resolver = context.contentResolver
+        val isContent = current.startsWith("content://")
+        val uri = if (isContent) Uri.parse(current) else null
+        val currentName = uri?.let { queryDisplayName(resolver, it) } ?: File(current).name
+
+        val targetName = when {
+            currentName.endsWith(".m3u8", true) || currentName.endsWith(".ts", true) ||
+                currentName.endsWith(".m4s", true) || currentName.endsWith(".m4v", true) ->
+                currentName.substringBeforeLast('.') + ".mp4"
+            else -> currentName
+        }
+
+        val alreadyMp4 = currentName.endsWith(".mp4", true)
+        Log.d(TAG, "convertToMp4 currentName=$currentName mp4=$alreadyMp4")
+        val taskTargetName = if (task.name.endsWith(".m3u8", true) || task.name.endsWith(".ts", true)) {
+            task.name.substringBeforeLast('.') + ".mp4"
+        } else targetName
+
+        if (alreadyMp4) {
+            if (taskTargetName != currentName && uri != null) {
+                runCatching {
+                    resolver.update(
+                        uri,
+                        ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, taskTargetName) },
+                        null,
+                        null
+                    )
+                }
+            }
+            return@withContext ConvertedFile(taskTargetName, current)
+        }
+
+        val source = if (isContent) {
+            val tmp = File(context.cacheDir, "convert_src_${System.currentTimeMillis()}.${currentName.substringAfterLast('.', "bin")}")
+            resolver.openInputStream(uri!!)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                ?: return@withContext null
+            tmp
+        } else {
+            File(current).takeIf { it.exists() } ?: return@withContext null
+        }
+
+        val out = File(context.cacheDir, taskTargetName)
+        val ok = FfmpegMerger.toMp4(source, out)
+        if (!ok) {
+            source.delete()
+            out.delete()
+            return@withContext null
+        }
+
+        val exported = MediaStoreExporter.export(context, out)
+        if (exported == null) {
+            source.delete()
+            out.delete()
+            return@withContext null
+        }
+
+        if (isContent) runCatching { resolver.delete(uri!!, null, null) } else File(current).delete()
+        source.delete()
+        ConvertedFile(taskTargetName, exported)
+    }
+
+    private fun queryDisplayName(resolver: android.content.ContentResolver, uri: Uri): String? =
+        runCatching {
+            resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()
     suspend fun runSniff(service: DownloadService, id: Long, task: TaskEntity, settings: AppSettings) {
         if (settings.wifiOnly && !service.isOnWifi()) {
             service.repository.updateStatus(id, TaskStatus.WAITING_NETWORK, null)

@@ -33,7 +33,11 @@ import com.dayl.app.ui.model.TaskUi
 import com.dayl.core.ui.theme.DaylPalette
 
 @Composable
-fun FilesScreen(tasks: List<TaskUi>, onOpen: (String) -> Unit) {
+fun FilesScreen(
+    tasks: List<TaskUi>,
+    onOpen: (TaskUi) -> Unit,
+    onConvert: (Long) -> Unit
+) {
     val done = tasks.filter { it.isCompleted }
 
     Column(
@@ -53,6 +57,10 @@ fun FilesScreen(tasks: List<TaskUi>, onOpen: (String) -> Unit) {
             )
         } else {
             done.forEach { task ->
+                val convertible = task.name.lowercase().let {
+                    it.endsWith(".m3u8") || it.endsWith(".ts") || it.endsWith(".m4s")
+                }
+
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -61,7 +69,7 @@ fun FilesScreen(tasks: List<TaskUi>, onOpen: (String) -> Unit) {
                         .border(1.dp, DaylPalette.Line, RoundedCornerShape(12.dp))
                         .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Box(
                         Modifier
@@ -70,24 +78,50 @@ fun FilesScreen(tasks: List<TaskUi>, onOpen: (String) -> Unit) {
                             .background(DaylPalette.GreenLight),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(painterResource(R.drawable.ic_file), contentDescription = null, modifier = Modifier.size(20.dp), tint = DaylPalette.Green)
+                        Icon(
+                            painterResource(R.drawable.ic_file),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = DaylPalette.Green
+                        )
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(task.name, fontSize = 12.8.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            task.name,
+                            fontSize = 12.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DaylPalette.Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text("${task.sizeLabel} · 已完成", fontSize = 11.sp, color = DaylPalette.Sub)
                     }
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, DaylPalette.Line, RoundedCornerShape(8.dp))
-                            .clickable { onOpen(task.name) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text("打开", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                    if (convertible) {
+                        FileAction("转为MP4", primary = true) { onConvert(task.id) }
                     }
+                    FileAction("打开", primary = false) { onOpen(task) }
                 }
                 Spacer(Modifier.height(9.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun FileAction(text: String, primary: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (primary) DaylPalette.Brand else DaylPalette.Card)
+            .border(1.dp, if (primary) DaylPalette.Brand else DaylPalette.Line, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (primary) androidx.compose.ui.graphics.Color.White else DaylPalette.Ink2
+        )
     }
 }

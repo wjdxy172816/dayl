@@ -37,7 +37,7 @@ gradlew :app:assembleBaseDebug   # 轻量包
 - 设置持久化（DataStore）：同时下载任务数、仅 WiFi、后台续传、代理
 - 代理：HTTP / SOCKS5，仅作用于下载请求（WebView 走系统代理）
 - 完成后自动归档到系统下载目录 `/sdcard/Download/`
-- 支持磁力链接、.torrent URL 与本地 .torrent 文件导入；磁力无 tracker 时自动补公共 tracker`n- BT 任务完成后停止做种；删除任务会同时从会话移除`n- BT 多文件勾选：详情页选择要下载的文件，未选文件不再请求`n- 打开方式：视频/图片/压缩包分类处理；图片内置预览，zip 可解压到下载目录，其余走系统应用`n- 合并阶段显示「校验中」，不再停留在「下载中 100%」`n- 按 ABI 拆包：仅 arm64-v8a / x86_64（ffmpeg-kit-min 不提供 armeabi-v7a）
+- 支持磁力链接、.torrent URL 与本地 .torrent 文件导入；磁力无 tracker 时自动补公共 tracker`n- BT 任务完成后停止做种；删除任务会同时从会话移除`n- BT 多文件勾选：详情页选择要下载的文件，未选文件不再请求`n- 打开方式：视频/图片/压缩包分类处理；图片内置预览，zip 可解压到下载目录，其余走系统应用`n- 我的文件：m3u8/ts 条目提供「转为MP4」，转换后替换原文件并更新列表名称与状态`n- 合并阶段显示「校验中」，不再停留在「下载中 100%」`n- 按 ABI 拆包：仅 arm64-v8a / x86_64（ffmpeg-kit-min 不提供 armeabi-v7a）
 - 网页嗅探：WebView 捕获 + 页面静态扫描（HTML/iframe/performance）；HLS 分片并发下载、AES-128 解密；**ffmpeg 本地合并**（TS 走 concat，fMP4 走 remux），失败回退 MediaMuxer
 - 支持 VIEW intent：浏览器「打开链接」可直接发起下载
 - Android 13+ 运行时申请通知权限

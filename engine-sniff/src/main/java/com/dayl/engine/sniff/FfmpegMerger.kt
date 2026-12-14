@@ -24,6 +24,13 @@ object FfmpegMerger {
         return run(command, output)
     }
 
+    /** 通用转换：m3u8 / ts / 其他容器 -> mp4（流复制，不重编码）。 */
+    fun toMp4(input: File, output: File): Boolean {
+        val command = "-hide_banner -y -i '${escape(input.absolutePath)}' " +
+            "-map 0 -c copy -movflags +faststart '${escape(output.absolutePath)}'"
+        return run(command, output)
+    }
+
     fun remux(input: File, output: File): Boolean {
         val command = "-hide_banner -y -i '${escape(input.absolutePath)}' " +
             "-map 0 -c copy -movflags +faststart '${escape(output.absolutePath)}'"
