@@ -27,6 +27,8 @@ import com.dayl.engine.torrent.BtEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
@@ -87,6 +89,7 @@ object EngineTasks {
             val dir = File(service.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: service.filesDir, "native/$id")
             dir.mkdirs()
             val client = HttpClients.build(settings.proxy)
+            val nativeLimiter = if (settings.downloadLimitKb > 0) RateLimiter(settings.downloadLimitKb * 1024L) else null
             val headers = buildMap {
                 put("Referer", plan.referer)
                 put("User-Agent", plan.userAgent)
@@ -124,12 +127,12 @@ object EngineTasks {
                     val audio = File(dir, "audio.m4s")
                     downloadFirst(
                         service, id, client,
-                        plan.videoUrls.ifEmpty { listOf(plan.videoUrl) }, headers, video
+                        plan.videoUrls.ifEmpty { listOf(plan.videoUrl) }, headers, video, nativeLimiter
                     )
                     if (plan.audioUrl.isNotBlank()) {
                         downloadFirst(
                             service, id, client,
-                            plan.audioUrls.ifEmpty { listOf(plan.audioUrl) }, headers, audio
+                            plan.audioUrls.ifEmpty { listOf(plan.audioUrl) }, headers, audio, nativeLimiter
                         )
                     }
                     val ok = if (plan.audioUrl.isNotBlank()) {
@@ -147,7 +150,7 @@ object EngineTasks {
                 "parts" -> {
                     val parts = plan.partUrls.mapIndexed { index, url ->
                         File(dir, "part_$index.mp4").also { part ->
-                            downloadFile(service, id, client, url, headers, part)
+                            downloadFile(service, id, client, url, headers, part, nativeLimiter)
                         }
                     }
                     val ok = FfmpegMerger.mergeTs(parts, dir, output)
@@ -161,7 +164,7 @@ object EngineTasks {
                 else -> {
                     val url = plan.url.ifBlank { plan.videoUrl }
                     if (url.isBlank()) throw SiteException("SITE_NO_STREAM", "没有可下载地址")
-                    downloadFile(service, id, client, url, headers, output)
+                    downloadFile(service, id, client, url, headers, output, nativeLimiter)
                 }
             }
 
@@ -199,13 +202,14 @@ object EngineTasks {
         client: okhttp3.OkHttpClient,
         urls: List<String>,
         headers: Map<String, String>,
-        target: File
+        target: File,
+        limiter: RateLimiter? = null
     ) {
         var lastError: Exception? = null
         val candidates = urls.filter { it.isNotBlank() }
         candidates.forEach { url ->
             try {
-                downloadFile(service, id, client, url, headers, target)
+                downloadFile(service, id, client, url, headers, target, limiter)
                 return
             } catch (e: Exception) {
                 lastError = e
@@ -216,7 +220,7 @@ object EngineTasks {
         if (candidates.isNotEmpty()) {
             delay(800)
             try {
-                downloadFile(service, id, client, candidates.first(), headers, target)
+                downloadFile(service, id, client, candidates.first(), headers, target, limiter)
                 return
             } catch (e: Exception) {
                 lastError = e
@@ -226,13 +230,31 @@ object EngineTasks {
         throw lastError ?: SiteException("SITE_NO_STREAM", "没有可下载地址")
     }
 
+    private val fileLocks = ConcurrentHashMap<String, Mutex>()
+
     private suspend fun downloadFile(
         service: DownloadService,
         id: Long,
         client: okhttp3.OkHttpClient,
         url: String,
         headers: Map<String, String>,
-        target: File
+        target: File,
+        limiter: RateLimiter? = null
+    ) {
+        val lock = fileLocks.getOrPut(target.absolutePath) { Mutex() }
+        lock.withLock {
+            downloadFileLocked(service, id, client, url, headers, target, limiter)
+        }
+    }
+
+    private suspend fun downloadFileLocked(
+        service: DownloadService,
+        id: Long,
+        client: okhttp3.OkHttpClient,
+        url: String,
+        headers: Map<String, String>,
+        target: File,
+        limiter: RateLimiter? = null
     ) {
         val part = File(target.path + ".part")
         val doneMarker = File(target.path + ".done")
@@ -295,6 +317,7 @@ object EngineTasks {
                             if (read < 0) break
                             output.write(buffer, 0, read)
                             done += read
+                            limiter?.acquire(read)
                             val now = SystemClock.elapsedRealtime()
                             if (now - lastEmit > 700) {
                                 lastEmit = now

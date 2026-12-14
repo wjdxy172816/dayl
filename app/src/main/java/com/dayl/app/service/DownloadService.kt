@@ -67,6 +67,8 @@ class DownloadService : Service() {
         compareByDescending<PendingTask> { it.priority }.thenBy { it.seq }
     )
     private val pendingIds = mutableSetOf<Long>()
+    private val cancelling = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val taskLocks = ConcurrentHashMap<Long, Mutex>()
     private val schedulerMutex = Mutex()
     private var activeCount = 0
     private var activeLimit = 3
@@ -125,7 +127,8 @@ class DownloadService : Service() {
     }
 
     private fun launchTask(id: Long, priority: Int = PRIORITY_NORMAL) {
-        if (jobs[id]?.isActive == true) return
+        // 正在取消的任务允许排队等它结束；正常运行时只忽略重复启动
+        if (jobs[id]?.isActive == true && id !in cancelling) return
         scope.launch {
             val settings = settingsRepository.settings.first()
             schedulerMutex.withLock {
@@ -164,6 +167,7 @@ class DownloadService : Service() {
         jobs[id] = job
         job.invokeOnCompletion {
             jobs.remove(id)
+            cancelling.remove(id)
             running.remove(id)
             if (currentTaskId == id) {
                 currentTaskId = -1
@@ -186,10 +190,17 @@ class DownloadService : Service() {
 
     private fun pauseTask(id: Long) {
         logEvent(id, "PAUSE")
+        // 不立即移出 jobs：等协程真正结束，避免暂停后马上继续导致同一任务并发跑两份
+        cancelling.add(id)
         jobs[id]?.cancel()
-        jobs.remove(id)
         scope.launch {
-            repository.updateStatus(id, TaskStatus.PAUSED, null)
+            schedulerMutex.withLock {
+                pendingIds.remove(id)
+                pending.removeAll { it.id == id }
+            }
+            if (jobs[id]?.isActive != true) {
+                repository.updateStatus(id, TaskStatus.PAUSED, null)
+            }
         }
     }
 
@@ -225,8 +236,8 @@ class DownloadService : Service() {
 
     private fun deleteTask(id: Long) {
         logEvent(id, "DELETE")
+        cancelling.add(id)
         jobs[id]?.cancel()
-        jobs.remove(id)
         EngineTasks.onDelete(id)
         scope.launch {
             repository.getTask(id)?.filePath?.let { path ->
@@ -246,6 +257,12 @@ class DownloadService : Service() {
     }
 
     private suspend fun runTask(id: Long, settings: AppSettings) {
+        // 同一任务串行执行：暂停/继续竞态时旧协程结束后新协程才能进入
+        val lock = taskLocks.getOrPut(id) { Mutex() }
+        lock.withLock { runTaskLocked(id, settings) }
+    }
+
+    private suspend fun runTaskLocked(id: Long, settings: AppSettings) {
         val task = repository.getTask(id) ?: return
         if (task.status == TaskStatus.COMPLETED.name) return
         logEvent(id, "START")
