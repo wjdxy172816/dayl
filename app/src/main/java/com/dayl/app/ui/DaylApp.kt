@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,11 +57,13 @@ import com.dayl.app.BuildConfig
 import android.widget.Toast
 import com.dayl.app.R
 import com.dayl.app.util.OpenResult
+import com.dayl.app.util.ZipExtractor
 import com.dayl.app.util.TaskOpener
 import com.dayl.app.ui.components.MiniButton
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.app.ui.screens.DetailScreen
 import com.dayl.app.ui.screens.FilesScreen
+import com.dayl.app.ui.screens.ImagePreviewScreen
 import com.dayl.app.ui.screens.NewTaskScreen
 import com.dayl.app.ui.screens.SettingsScreen
 import com.dayl.app.ui.SniffRoute
@@ -69,6 +73,7 @@ import com.dayl.engine.api.TaskStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val ROUTE_HOME = "home"
@@ -109,17 +114,9 @@ fun DaylApp(viewModel: AppViewModel) {
             }.onFailure { viewModel.showMessage("种子导入失败") }
         }
     }
-    val openFile: (TaskUi) -> Unit = { task ->
-        when (TaskOpener.open(context, task.filePath)) {
-            OpenResult.OPENED -> Unit
-            OpenResult.DIRECTORY -> Toast.makeText(
-                context, "已保存到 " + TaskOpener.displayPath(task.filePath), Toast.LENGTH_SHORT
-            ).show()
-            OpenResult.MISSING -> Toast.makeText(
-                context, "文件不存在或已被清理", Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
+    var pendingOpen by remember { mutableStateOf<TaskUi?>(null) }
+    var previewImage by remember { mutableStateOf<String?>(null) }
+    val openFile: (TaskUi) -> Unit = { task -> pendingOpen = task }
     val pickTorrent = {
         torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream"))
     }
@@ -226,6 +223,53 @@ fun DaylApp(viewModel: AppViewModel) {
             ) {
                 Text(message.orEmpty(), fontSize = 12.5.sp, color = Color.White)
             }
+        }
+
+        pendingOpen?.let { task ->
+            val isZip = task.name.endsWith(".zip", ignoreCase = true)
+            val isImage = task.name.lowercase().let {
+                it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") ||
+                    it.endsWith(".gif") || it.endsWith(".webp") || it.endsWith(".bmp")
+            }
+            AlertDialog(
+                onDismissRequest = { pendingOpen = null },
+                title = { Text("打开方式") },
+                text = { Text(task.name, fontSize = 13.sp, color = DaylPalette.Ink2) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val result = TaskOpener.open(context, task.filePath)
+                        pendingOpen = null
+                        if (result == OpenResult.MISSING) toast("文件不存在或已被清理")
+                    }) { Text("用其他应用打开") }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (isImage) {
+                            TextButton(onClick = {
+                                previewImage = task.filePath
+                                pendingOpen = null
+                            }) { Text("预览图片") }
+                        }
+                        if (isZip) {
+                            TextButton(onClick = {
+                                val path = task.filePath
+                                pendingOpen = null
+                                scope.launch(Dispatchers.IO) {
+                                    val result = ZipExtractor.extract(context, path)
+                                    withContext(Dispatchers.Main) {
+                                        if (result == null) toast("解压失败") else
+                                            toast("已解压 ${result.files} 个文件到 ${result.target}")
+                                    }
+                                }
+                            }) { Text("解压到下载目录") }
+                        }
+                        TextButton(onClick = { pendingOpen = null }) { Text("取消") }
+                    }
+                }
+            )
+        }
+        previewImage?.let { path ->
+            ImagePreviewScreen(path = path, onClose = { previewImage = null })
         }
 
         pendingDelete?.let { task ->
