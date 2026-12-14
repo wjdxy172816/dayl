@@ -23,4 +23,6 @@ data class TaskUi(
     val isCompleted: Boolean get() = status == TaskStatus.COMPLETED
 }
 
-data class TorrentFileUi(val name: String, val size: Long)
+data class TorrentFileUi(val name: String, val size: Long, val downloaded: Long = 0) {
+    val progress: Int get() = if (size <= 0) 0 else ((downloaded.coerceAtMost(size) * 100) / size).toInt()
+}

@@ -17,6 +17,7 @@ import com.dayl.app.ui.components.EntryCard
 import com.dayl.app.ui.components.SectionHeader
 import com.dayl.app.ui.components.TaskCard
 import com.dayl.app.ui.model.TaskUi
+import com.dayl.engine.api.DownloadType
 import com.dayl.core.ui.theme.DaylPalette
 
 @Composable
@@ -26,6 +27,7 @@ fun TasksScreen(
     onToggle: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onOpenFile: (Long) -> Unit,
+    onOpenFiles: (TaskUi) -> Unit,
     onNew: () -> Unit,
     onImportTorrent: () -> Unit,
     onSniff: () -> Unit,
@@ -71,6 +73,9 @@ fun TasksScreen(
                             task = task,
                             onOpen = { onOpenTask(task.id) },
                             onOpenFile = { onOpenFile(task.id) },
+                        onOpenFiles = if (task.type == DownloadType.TORRENT && task.torrentFiles.isNotEmpty()) {
+                            { onOpenFiles(task) }
+                        } else null,
                             onToggle = { onToggle(task.id) },
                             onDelete = { onDelete(task.id) }
                         )
@@ -85,6 +90,9 @@ fun TasksScreen(
                             task = task,
                             onOpen = { onOpenTask(task.id) },
                             onOpenFile = { onOpenFile(task.id) },
+                        onOpenFiles = if (task.type == DownloadType.TORRENT && task.torrentFiles.isNotEmpty()) {
+                            { onOpenFiles(task) }
+                        } else null,
                             onToggle = { onToggle(task.id) },
                             onDelete = { onDelete(task.id) }
                         )

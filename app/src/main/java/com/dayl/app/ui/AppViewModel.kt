@@ -184,6 +184,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             total > 0 -> ((downloadedBytes * 100) / total).toInt().coerceIn(0, 100)
             else -> 0
         }
+        val selected = runCatching {
+            val array = JSONArray(selectedJson)
+            (0 until array.length()).map { array.getInt(it) }.toSet()
+        }.getOrDefault(emptySet())
+        val torrentFiles = runCatching {
+            val array = JSONArray(filesJson)
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                TorrentFileUi(item.optString("name"), item.optLong("size"), item.optLong("done"))
+            }
+        }.getOrDefault(emptyList()).let { files ->
+            // 老任务没有 done 字段：已完成且未做文件筛选时视为全部完成
+            if (completed && files.none { it.downloaded > 0 } && selected.isEmpty()) {
+                files.map { it.copy(downloaded = it.size) }
+            } else {
+                files
+            }
+        }
         return TaskUi(
             id = id,
             type = runCatching { DownloadType.valueOf(type) }.getOrDefault(DownloadType.HTTP),
@@ -197,17 +215,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             errorLabel = errorCode,
             filePath = filePath,
             sizeUnknown = totalBytes < 0,
-            torrentFiles = runCatching {
-                val array = JSONArray(filesJson)
-                (0 until array.length()).map { i ->
-                    val item = array.getJSONObject(i)
-                    TorrentFileUi(item.optString("name"), item.optLong("size"))
-                }
-            }.getOrDefault(emptyList()),
-            selectedFiles = runCatching {
-                val array = JSONArray(selectedJson)
-                (0 until array.length()).map { array.getInt(it) }.toSet()
-            }.getOrDefault(emptySet())
+            torrentFiles = torrentFiles,
+            selectedFiles = selected
         )
     }
 

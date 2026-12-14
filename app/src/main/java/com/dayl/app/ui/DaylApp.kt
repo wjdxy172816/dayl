@@ -68,6 +68,7 @@ import com.dayl.app.ui.screens.NewTaskScreen
 import com.dayl.app.ui.screens.SettingsScreen
 import com.dayl.app.ui.SniffRoute
 import com.dayl.app.ui.screens.TasksScreen
+import com.dayl.app.ui.screens.TorrentFilesScreen
 import com.dayl.core.ui.theme.DaylPalette
 import com.dayl.engine.api.TaskStatus
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,7 @@ private const val ROUTE_HOME = "home"
 private const val ROUTE_NEW = "new"
 private const val ROUTE_SNIFF = "sniff"
 private const val ROUTE_DETAIL = "detail"
+private const val ROUTE_TORRENT_FILES = "torrent_files"
 
 @Composable
 fun DaylApp(viewModel: AppViewModel) {
@@ -90,6 +92,8 @@ fun DaylApp(viewModel: AppViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var detailId by rememberSaveable { mutableLongStateOf(0L) }
+    var torrentFilesId by rememberSaveable { mutableLongStateOf(0L) }
+    var torrentFilesFromDetail by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<TaskUi?>(null) }
 
     val context = LocalContext.current
@@ -143,7 +147,13 @@ fun DaylApp(viewModel: AppViewModel) {
         Column(Modifier.fillMaxSize()) {
             DaylTopBar(
                 route = route,
-                onBack = { route = ROUTE_HOME },
+                onBack = {
+                    route = when {
+                        route != ROUTE_TORRENT_FILES -> ROUTE_HOME
+                        torrentFilesFromDetail -> ROUTE_DETAIL
+                        else -> ROUTE_HOME
+                    }
+                },
                 onCompliance = { toast("合规提示：仅下载您有权获取的内容") }
             )
 
@@ -160,7 +170,12 @@ fun DaylApp(viewModel: AppViewModel) {
                             onSniff = { route = ROUTE_SNIFF },
                             showTorrent = BuildConfig.FEATURE_TORRENT,
                             showSniff = BuildConfig.FEATURE_SNIFF,
-                            onOpenFile = { id -> tasks.firstOrNull { it.id == id }?.let(openFile) }
+                            onOpenFile = { id -> tasks.firstOrNull { it.id == id }?.let(openFile) },
+                            onOpenFiles = { task ->
+                                torrentFilesId = task.id
+                                torrentFilesFromDetail = false
+                                route = ROUTE_TORRENT_FILES
+                            }
                         )
                         1 -> FilesScreen(
                     tasks = tasks,
@@ -210,7 +225,16 @@ fun DaylApp(viewModel: AppViewModel) {
                         onToggle = ::toggle,
                         onDelete = { id -> pendingDelete = tasks.firstOrNull { it.id == id } },
                         onSaveSelection = { selected -> viewModel.updateSelection(detailId, selected) },
-                        onOpenFile = { tasks.firstOrNull { it.id == detailId }?.let(openFile) }
+                        onOpenFile = { tasks.firstOrNull { it.id == detailId }?.let(openFile) },
+                        onOpenFiles = {
+                            torrentFilesId = detailId
+                            torrentFilesFromDetail = true
+                            route = ROUTE_TORRENT_FILES
+                        }
+                    )
+                    ROUTE_TORRENT_FILES -> TorrentFilesScreen(
+                        task = tasks.firstOrNull { it.id == torrentFilesId },
+                        onBack = { route = if (torrentFilesFromDetail) ROUTE_DETAIL else ROUTE_HOME }
                     )
                 }
             }
@@ -331,6 +355,7 @@ private fun DaylTopBar(route: String, onBack: () -> Unit, onCompliance: () -> Un
         ROUTE_NEW -> "新建下载任务"
         ROUTE_SNIFF -> "页面嗅探"
         ROUTE_DETAIL -> "任务详情"
+        ROUTE_TORRENT_FILES -> "种子文件"
         else -> "极速Download"
     }
     val isSub = route != ROUTE_HOME

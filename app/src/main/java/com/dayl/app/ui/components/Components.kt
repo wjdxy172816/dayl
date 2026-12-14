@@ -178,7 +178,8 @@ fun TaskCard(
     onOpen: () -> Unit,
     onOpenFile: () -> Unit,
     onToggle: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onOpenFiles: (() -> Unit)? = null
 ) {
     val type = typeVisual(task.type)
     val status = statusVisual(task.status)
@@ -229,6 +230,21 @@ fun TaskCard(
 
         Spacer(Modifier.height(8.dp))
         ProgressBar(task.progress, barTint(task.status))
+        if (onOpenFiles != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpenFiles() }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("共 ${task.torrentFiles.size} 个文件", fontSize = 11.sp, color = DaylPalette.Sub)
+                Spacer(Modifier.weight(1f))
+                Text("查看每个文件 ›", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Brand)
+            }
+        }
         Spacer(Modifier.height(10.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

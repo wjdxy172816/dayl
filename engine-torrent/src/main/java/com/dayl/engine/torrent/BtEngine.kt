@@ -66,6 +66,7 @@ class BtEngine {
         /** 当前选中文件的总字节数；与 doneBytes 同口径，用于进度。 */
         fun wantedBytes(): Long = handle.status().totalWanted()
         fun speedBps(): Long = handle.status().downloadRate().toLong()
+        fun fileProgress(): LongArray = runCatching { handle.fileProgress() }.getOrDefault(LongArray(0))
         fun isFinished(): Boolean = handle.status().let { it.isFinished || it.isSeeding }
 
         fun files(): List<Pair<String, Long>> {

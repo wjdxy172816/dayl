@@ -457,12 +457,16 @@ object EngineTasks {
             torrents[id] = active
 
             val files = active.files()
-            val filesJson = JSONArray().apply {
-                files.forEach { (name, size) ->
-                    put(JSONObject().put("name", name).put("size", size))
-                }
-            }.toString()
-            service.repository.updateFiles(id, filesJson)
+            fun buildFilesJson(): String {
+                val progress = active.fileProgress()
+                return JSONArray().apply {
+                    files.forEachIndexed { index, pair ->
+                        val done = progress.getOrElse(index) { 0L }.coerceIn(0L, pair.second)
+                        put(JSONObject().put("name", pair.first).put("size", pair.second).put("done", done))
+                    }
+                }.toString()
+            }
+            service.repository.updateFiles(id, buildFilesJson())
 
             val selected = runCatching {
                 val array = JSONArray(task.selectedJson)
@@ -486,6 +490,7 @@ object EngineTasks {
                 if (now - lastPersist > 1000) {
                     lastPersist = now
                     service.repository.updateProgress(id, done, total, speed, eta)
+                    service.repository.updateFiles(id, buildFilesJson())
                 }
                 if (now - lastNotify > 1000) {
                     lastNotify = now

@@ -53,7 +53,8 @@ fun DetailScreen(
     onToggle: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onSaveSelection: (Set<Int>) -> Unit,
-    onOpenFile: () -> Unit
+    onOpenFile: () -> Unit,
+    onOpenFiles: (() -> Unit)? = null
 ) {
     if (task == null) return
 
@@ -170,6 +171,18 @@ fun DetailScreen(
             }
             ActionButton(label, primary = true, onClick = action)
             ActionButton("删除任务", primary = false, danger = true) { onDelete(task.id) }
+        }
+
+        if (onOpenFiles != null && task.torrentFiles.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onOpenFiles, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "查看每个文件的进度（${task.torrentFiles.size} 个）",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DaylPalette.Brand
+                )
+            }
         }
     }
 
