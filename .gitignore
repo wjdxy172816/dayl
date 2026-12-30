@@ -7,3 +7,5 @@ captures/
 .externalNativeBuild/
 .cxx/
 .kotlin/
+/doc
+/docs/screenshots
