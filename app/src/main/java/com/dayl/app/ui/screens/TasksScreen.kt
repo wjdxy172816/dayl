@@ -1,10 +1,8 @@
 package com.dayl.app.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,8 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dayl.app.R
 import com.dayl.app.ui.components.EmptyState
-import com.dayl.app.ui.components.EntryCard
 import com.dayl.app.ui.components.SectionHeader
+import com.dayl.app.ui.components.TaskEntryAction
+import com.dayl.app.ui.components.TaskEntryGroup
 import com.dayl.app.ui.components.TaskCard
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.engine.api.DownloadType
@@ -42,16 +41,14 @@ fun TasksScreen(
         contentPadding = PaddingValues(bottom = 18.dp)
     ) {
         item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                EntryCard(R.drawable.ic_link, "粘贴链接", DaylPalette.Brand, DaylPalette.BrandLight) { onNew() }
-                if (showTorrent) EntryCard(R.drawable.ic_magnet, "导入种子", DaylPalette.Bt, DaylPalette.BtLight) { onImportTorrent() }
-                if (showSniff) EntryCard(R.drawable.ic_eye, "嗅探页面", DaylPalette.Sniff, DaylPalette.SniffLight) { onSniff() }
-            }
+            TaskEntryGroup(
+                actions = listOfNotNull(
+                    TaskEntryAction(R.drawable.ic_link, "粘贴链接", DaylPalette.Brand, DaylPalette.BrandLight, onNew),
+                    if (showTorrent) TaskEntryAction(R.drawable.ic_magnet, "导入种子", DaylPalette.Bt, DaylPalette.BtLight, onImportTorrent) else null,
+                    if (showSniff) TaskEntryAction(R.drawable.ic_eye, "嗅探页面", DaylPalette.Sniff, DaylPalette.SniffLight, onSniff) else null
+                ),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            )
         }
 
         if (tasks.isEmpty()) {

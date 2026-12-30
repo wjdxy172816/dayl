@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -262,28 +263,55 @@ fun TaskCard(
     }
 }
 
+data class TaskEntryAction(
+    val iconRes: Int,
+    val label: String,
+    val fg: Color,
+    val bg: Color,
+    val onClick: () -> Unit
+)
+
 @Composable
-fun EntryCard(iconRes: Int, label: String, fg: Color, bg: Color, onClick: () -> Unit) {
-    Column(
-        Modifier
+fun TaskEntryGroup(actions: List<TaskEntryAction>, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(DaylPalette.Card)
             .border(1.dp, DaylPalette.Line, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(bg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(18.dp), tint = fg)
+        actions.forEach { action ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(onClick = action.onClick)
+                    .padding(horizontal = 4.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(action.bg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painterResource(action.iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = action.fg
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    action.label,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DaylPalette.Ink2,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-        Spacer(Modifier.height(7.dp))
-        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
     }
 }
 
