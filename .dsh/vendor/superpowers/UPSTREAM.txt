@@ -1,0 +1,5 @@
+上游仓库：https://github.com/obra/superpowers
+版本标签：v7.1.0
+固定提交：522986dabe61efd8bee711a6ffe30df679cf6195
+许可证：MIT
+说明：本目录是 MIT 许可的 Superpowers 修改副本；五个技能已重命名并调整交叉引用。
