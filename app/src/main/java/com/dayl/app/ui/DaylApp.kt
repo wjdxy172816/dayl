@@ -484,18 +484,24 @@ private fun BoxScope.DeleteSheet(name: String, onCancel: () -> Unit, onConfirm: 
         )
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniButton("取消", onClick = onCancel)
+            MiniButton(
+                "取消",
+                modifier = Modifier.height(DeleteDialogButtonHeight),
+                onClick = onCancel
+            )
             DangerConfirmButton("确认删除", onConfirm)
         }
     }
 }
+
+private val DeleteDialogButtonHeight = 44.dp
 
 @Composable
 private fun RowScope.DangerConfirmButton(text: String, onClick: () -> Unit) {
     Box(
         Modifier
             .weight(1f)
-            .height(44.dp)
+            .height(DeleteDialogButtonHeight)
             .clip(RoundedCornerShape(8.dp))
             .background(DaylPalette.Red)
             .clickable(onClick = onClick),

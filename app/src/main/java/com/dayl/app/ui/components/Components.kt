@@ -125,6 +125,7 @@ fun MiniButton(
     primary: Boolean = false,
     danger: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val contentColor = when {
@@ -133,7 +134,7 @@ fun MiniButton(
         else -> DaylPalette.Ink2
     }
     Row(
-        Modifier
+        modifier
             .heightIn(min = 28.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (primary) DaylPalette.Brand else DaylPalette.Card)
