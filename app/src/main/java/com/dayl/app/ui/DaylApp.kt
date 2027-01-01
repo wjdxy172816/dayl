@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -69,7 +69,7 @@ import com.dayl.app.ui.screens.SettingsScreen
 import com.dayl.app.ui.SniffRoute
 import com.dayl.app.ui.screens.TasksScreen
 import com.dayl.app.ui.screens.TorrentFilesScreen
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.ui.theme.LocalDaylColors
 import com.dayl.engine.api.TaskStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -84,7 +84,10 @@ private const val ROUTE_DETAIL = "detail"
 private const val ROUTE_TORRENT_FILES = "torrent_files"
 
 @Composable
-fun DaylApp(viewModel: AppViewModel) {
+fun DaylApp(
+    viewModel: AppViewModel,
+    onImagePreviewVisibilityChange: (Boolean) -> Unit = {}
+) {
     val tasks by viewModel.tasks.collectAsState()
     val message by viewModel.message.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -121,6 +124,7 @@ fun DaylApp(viewModel: AppViewModel) {
     var pendingOpen by remember { mutableStateOf<TaskUi?>(null) }
     var previewImage by remember { mutableStateOf<String?>(null) }
     var pendingFileDelete by remember { mutableStateOf<TaskUi?>(null) }
+    SideEffect { onImagePreviewVisibilityChange(previewImage != null) }
     val openFile: (TaskUi) -> Unit = { task -> pendingOpen = task }
     val pickTorrent = {
         torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream"))
@@ -143,7 +147,9 @@ fun DaylApp(viewModel: AppViewModel) {
         if (task.status == TaskStatus.DOWNLOADING) viewModel.pause(id) else viewModel.resume(id)
     }
 
-    Box(Modifier.fillMaxSize().background(DaylPalette.Bg)) {
+    val colors = LocalDaylColors.current
+
+    Box(Modifier.fillMaxSize().background(colors.Bg)) {
         Column(Modifier.fillMaxSize()) {
             DaylTopBar(
                 route = route,
@@ -192,6 +198,7 @@ fun DaylApp(viewModel: AppViewModel) {
                             onResumeChange = viewModel::setBackgroundResume,
                             onMaxConcurrent = viewModel::setMaxConcurrent,
                             onSaveProxy = viewModel::saveProxy,
+                            onThemeModeChange = viewModel::setThemeMode,
                         onDownloadLimit = viewModel::setDownloadLimitKb,
                         onExportDiagnostics = viewModel::exportDiagnostics,
                             onMessage = ::toast
@@ -253,10 +260,10 @@ fun DaylApp(viewModel: AppViewModel) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xF01A202C))
+                    .background(colors.ToastBg)
                     .padding(horizontal = 18.dp, vertical = 11.dp)
             ) {
-                Text(message.orEmpty(), fontSize = 12.5.sp, color = Color.White)
+                Text(message.orEmpty(), fontSize = 12.5.sp, color = colors.ToastInk)
             }
         }
 
@@ -269,7 +276,7 @@ fun DaylApp(viewModel: AppViewModel) {
             AlertDialog(
                 onDismissRequest = { pendingOpen = null },
                 title = { Text("打开方式") },
-                text = { Text(task.name, fontSize = 13.sp, color = DaylPalette.Ink2) },
+                text = { Text(task.name, fontSize = 13.sp, color = colors.Ink2) },
                 confirmButton = {
                     TextButton(onClick = {
                         val result = TaskOpener.open(context, task.filePath)
@@ -310,11 +317,11 @@ fun DaylApp(viewModel: AppViewModel) {
                 title = { Text("删除文件？") },
                 text = {
                     Column(Modifier.fillMaxWidth()) {
-                        Text(task.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink)
+                        Text(task.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.Ink)
                         Spacer(Modifier.height(6.dp))
-                        Text("路径：$absolute", fontSize = 11.5.sp, color = DaylPalette.Sub)
+                        Text("路径：$absolute", fontSize = 11.5.sp, color = colors.Sub)
                         Spacer(Modifier.height(4.dp))
-                        Text("删除后文件将从下载目录移除，此操作不可撤销。", fontSize = 11.5.sp, color = DaylPalette.Sub)
+                        Text("删除后文件将从下载目录移除，此操作不可撤销。", fontSize = 11.5.sp, color = colors.Sub)
                     }
                 },
                 confirmButton = {
@@ -322,7 +329,7 @@ fun DaylApp(viewModel: AppViewModel) {
                         viewModel.delete(task.id)
                         pendingFileDelete = null
                         toast("已删除")
-                    }) { Text("删除", color = DaylPalette.Red) }
+                    }) { Text("删除", color = colors.Red) }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingFileDelete = null }) { Text("取消") }
@@ -351,6 +358,7 @@ fun DaylApp(viewModel: AppViewModel) {
 
 @Composable
 private fun DaylTopBar(route: String, onBack: () -> Unit, onCompliance: () -> Unit) {
+    val colors = LocalDaylColors.current
     val title = when (route) {
         ROUTE_NEW -> "新建下载任务"
         ROUTE_SNIFF -> "页面嗅探"
@@ -363,7 +371,7 @@ private fun DaylTopBar(route: String, onBack: () -> Unit, onCompliance: () -> Un
     Column(
         Modifier
             .fillMaxWidth()
-            .background(DaylPalette.Card)
+            .background(colors.Bar)
             .statusBarsPadding()
     ) {
         Row(
@@ -381,22 +389,23 @@ private fun DaylTopBar(route: String, onBack: () -> Unit, onCompliance: () -> Un
                     Modifier
                         .size(28.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Brush.linearGradient(listOf(DaylPalette.Brand, DaylPalette.Bt))),
+                        .background(Brush.linearGradient(listOf(colors.LogoStart, colors.LogoEnd))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(painterResource(R.drawable.ic_down), contentDescription = null, modifier = Modifier.size(17.dp), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_down), contentDescription = null, modifier = Modifier.size(17.dp), tint = colors.OnLogo)
                 }
             }
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = DaylPalette.Ink)
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = colors.Ink)
             Spacer(Modifier.weight(1f))
             IconButton(R.drawable.ic_shield, onCompliance)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(DaylPalette.Line2))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.Line2))
     }
 }
 
 @Composable
 private fun IconButton(iconRes: Int, onClick: () -> Unit) {
+    val colors = LocalDaylColors.current
     Box(
         Modifier
             .size(36.dp)
@@ -404,17 +413,18 @@ private fun IconButton(iconRes: Int, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = DaylPalette.Ink2)
+        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.Ink2)
     }
 }
 
 @Composable
 private fun DaylTabBar(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = LocalDaylColors.current
     val labels = listOf("任务", "我的文件", "设置")
     val icons = listOf(R.drawable.ic_down, R.drawable.ic_folder, R.drawable.ic_set)
 
-    Column(Modifier.fillMaxWidth().background(DaylPalette.Card)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(DaylPalette.Line))
+    Column(Modifier.fillMaxWidth().background(colors.Bar)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.Line))
         Row(
             Modifier
                 .fillMaxWidth()
@@ -435,13 +445,13 @@ private fun DaylTabBar(selected: Int, onSelect: (Int) -> Unit) {
                         painterResource(icons[index]),
                         contentDescription = null,
                         modifier = Modifier.size(22.dp),
-                        tint = if (active) DaylPalette.Brand else DaylPalette.Mute
+                        tint = if (active) colors.Brand else colors.Mute
                     )
                     Text(
                         label,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (active) DaylPalette.Brand else DaylPalette.Mute
+                        color = if (active) colors.Brand else colors.Mute
                     )
                 }
             }
@@ -451,10 +461,11 @@ private fun DaylTabBar(selected: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 private fun Scrim(onDismiss: () -> Unit) {
+    val colors = LocalDaylColors.current
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0x800F141E))
+            .background(colors.Scrim)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -465,21 +476,22 @@ private fun Scrim(onDismiss: () -> Unit) {
 
 @Composable
 private fun BoxScope.DeleteSheet(name: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val colors = LocalDaylColors.current
     Column(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .background(DaylPalette.Card)
+            .background(colors.Sheet)
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = 18.dp, vertical = 20.dp)
     ) {
-        Text("删除这个任务？", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = DaylPalette.Ink)
+        Text("删除这个任务？", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.Ink)
         Spacer(Modifier.height(8.dp))
         Text(
             "「$name」将从任务列表移除，已下载的文件也会被清理。此操作不可撤销。",
             fontSize = 12.8.sp,
-            color = DaylPalette.Sub,
+            color = colors.Sub,
             lineHeight = 21.sp
         )
         Spacer(Modifier.height(18.dp))
@@ -498,15 +510,16 @@ private val DeleteDialogButtonHeight = 44.dp
 
 @Composable
 private fun RowScope.DangerConfirmButton(text: String, onClick: () -> Unit) {
+    val colors = LocalDaylColors.current
     Box(
         Modifier
             .weight(1f)
             .height(DeleteDialogButtonHeight)
             .clip(RoundedCornerShape(8.dp))
-            .background(DaylPalette.Red)
+            .background(colors.Red)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.OnDanger)
     }
 }

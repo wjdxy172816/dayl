@@ -14,6 +14,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.dayl.core.settings.AppSettings
 import com.dayl.core.settings.ProxySettings
+import com.dayl.core.settings.ThemeMode
+import com.dayl.core.settings.themeModeReadings
 import com.dayl.engine.api.DownloadType
 import com.dayl.engine.api.LinkDetector
 import com.dayl.engine.api.TaskStatus
@@ -35,6 +37,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val themeMode: StateFlow<ThemeMode?> = settingsRepository.settings
+        .themeModeReadings()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val tasks: StateFlow<List<TaskUi>> = repository.observeTasks()
         .map { list -> list.map { it.toUi() } }
@@ -91,6 +97,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDownloadLimitKb(value: Int) {
         viewModelScope.launch { settingsRepository.setDownloadLimitKb(value) }
+    }
+
+    fun setThemeMode(value: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(value) }
     }
 
     fun setMaxConcurrent(value: Int) {

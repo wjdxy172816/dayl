@@ -44,7 +44,7 @@ import com.dayl.app.ui.components.statusVisual
 import com.dayl.app.ui.components.typeVisual
 import com.dayl.app.ui.ErrorGuide
 import com.dayl.app.ui.model.TaskUi
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.ui.theme.LocalDaylColors
 import com.dayl.engine.api.TaskStatus
 
 @Composable
@@ -58,8 +58,9 @@ fun DetailScreen(
 ) {
     if (task == null) return
 
-    val status = statusVisual(task.status)
-    val type = typeVisual(task.type)
+    val colors = LocalDaylColors.current
+    val status = statusVisual(task.status, colors)
+    val type = typeVisual(task.type, colors)
     var showFiles by remember { mutableStateOf(false) }
 
     Column(
@@ -71,8 +72,8 @@ fun DetailScreen(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(DaylPalette.Card)
-                .border(1.dp, DaylPalette.Line, RoundedCornerShape(14.dp))
+                .background(colors.Card)
+                .border(1.dp, colors.Line, RoundedCornerShape(14.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -83,16 +84,16 @@ fun DetailScreen(
                     fontWeight = FontWeight.ExtraBold,
                     fontFeatureSettings = "tnum"
                 ),
-                color = DaylPalette.Brand
+                color = colors.Brand
             )
-            Text("${status.label} · ${type.label}", fontSize = 11.5.sp, color = DaylPalette.Sub)
+            Text("${status.label} · ${type.label}", fontSize = 11.5.sp, color = colors.Sub)
             if (task.status == TaskStatus.FAILED) {
                 val guidance = ErrorGuide.of(task.errorLabel)
                 Text(
                     guidance.title,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DaylPalette.Red,
+                    color = colors.Red,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -100,14 +101,14 @@ fun DetailScreen(
                     Text(
                         it,
                         fontSize = 11.sp,
-                        color = DaylPalette.Sub,
+                        color = colors.Sub,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
             Spacer(Modifier.height(14.dp))
-            ProgressBar(task.progress, barTint(task.status), height = 8.dp)
+            ProgressBar(task.progress, barTint(task.status, colors), height = 8.dp)
         }
 
         Spacer(Modifier.height(14.dp))
@@ -116,8 +117,8 @@ fun DetailScreen(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(13.dp))
-                .background(DaylPalette.Card)
-                .border(1.dp, DaylPalette.Line, RoundedCornerShape(13.dp))
+                .background(colors.Card)
+                .border(1.dp, colors.Line, RoundedCornerShape(13.dp))
         ) {
             InfoRow("文件名", task.name)
             RowDivider()
@@ -138,25 +139,25 @@ fun DetailScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(13.dp))
-                    .background(DaylPalette.Card)
-                    .border(1.dp, DaylPalette.Line, RoundedCornerShape(13.dp))
+                    .background(colors.Card)
+                    .border(1.dp, colors.Line, RoundedCornerShape(13.dp))
                     .clickable { showFiles = true }
                     .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("文件选择", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                Text("文件选择", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
                 Spacer(Modifier.weight(1f))
                 Text(
                     if (task.selectedFiles.isEmpty()) "全部 ${task.torrentFiles.size} 个"
                     else "${task.selectedFiles.size} / ${task.torrentFiles.size} 个",
                     fontSize = 11.5.sp,
-                    color = DaylPalette.Sub
+                    color = colors.Sub
                 )
                 Icon(
                     painterResource(R.drawable.ic_arrow),
                     contentDescription = null,
                     modifier = Modifier.padding(start = 6.dp).size(16.dp),
-                    tint = DaylPalette.Mute
+                    tint = colors.Mute
                 )
             }
         }
@@ -180,7 +181,7 @@ fun DetailScreen(
                     "查看每个文件的进度（${task.torrentFiles.size} 个）",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DaylPalette.Brand
+                    color = colors.Brand
                 )
             }
         }
@@ -221,11 +222,11 @@ fun DetailScreen(
                                 Text(
                                     file.name,
                                     fontSize = 12.5.sp,
-                                    color = DaylPalette.Ink,
+                                    color = colors.Ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(formatSize(file.size), fontSize = 11.sp, color = DaylPalette.Sub)
+                                Text(formatSize(file.size), fontSize = 11.sp, color = colors.Sub)
                             }
                         }
                     }
@@ -252,14 +253,15 @@ private fun formatSize(bytes: Long): String = when {
 
 @Composable
 private fun RowScope.ActionButton(text: String, primary: Boolean, danger: Boolean = false, onClick: () -> Unit) {
-    val fg = if (primary) DaylPalette.Card else if (danger) DaylPalette.Red else DaylPalette.Ink2
+    val colors = LocalDaylColors.current
+    val fg = if (primary) colors.OnBrand else if (danger) colors.Red else colors.Ink2
     Box(
         Modifier
             .weight(1f)
             .height(44.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (primary) DaylPalette.Brand else DaylPalette.Card)
-            .border(1.dp, if (primary) DaylPalette.Brand else if (danger) DaylPalette.Red else DaylPalette.Line, RoundedCornerShape(10.dp))
+            .background(if (primary) colors.Brand else colors.Control)
+            .border(1.dp, if (primary) colors.Brand else if (danger) colors.Red else colors.Line, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -269,5 +271,5 @@ private fun RowScope.ActionButton(text: String, primary: Boolean, danger: Boolea
 
 @Composable
 private fun RowDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(DaylPalette.Line2))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(LocalDaylColors.current.Line2))
 }

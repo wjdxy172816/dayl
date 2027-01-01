@@ -46,7 +46,8 @@ import com.dayl.app.ui.components.SettingRow
 import com.dayl.core.settings.AppSettings
 import com.dayl.core.settings.ProxySettings
 import com.dayl.core.settings.ProxyType
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.settings.ThemeMode
+import com.dayl.core.ui.theme.LocalDaylColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,14 +57,17 @@ fun SettingsScreen(
     onResumeChange: (Boolean) -> Unit,
     onMaxConcurrent: (Int) -> Unit,
     onSaveProxy: (ProxySettings) -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
     onDownloadLimit: (Int) -> Unit,
     onExportDiagnostics: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     var showConcurrency by remember { mutableStateOf(false) }
     var showProxy by remember { mutableStateOf(false) }
+    var showTheme by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var showLimit by remember { mutableStateOf(false) }
+    val colors = LocalDaylColors.current
 
     Column(
         Modifier
@@ -73,12 +77,12 @@ fun SettingsScreen(
     ) {
         GroupCard {
             SettingRow(R.drawable.ic_down, title = "同时下载任务数", onClick = { showConcurrency = true }, trailing = {
-                Text("${settings.maxConcurrent} 个", fontSize = 11.5.sp, color = DaylPalette.Sub)
+                Text("${settings.maxConcurrent} 个", fontSize = 11.5.sp, color = colors.Sub)
             })
             Divider()
             Divider()
             SettingRow(R.drawable.ic_down, title = "下载限速", onClick = { showLimit = true }, trailing = {
-                Text(limitLabel(settings.downloadLimitKb), fontSize = 11.5.sp, color = DaylPalette.Sub)
+                Text(limitLabel(settings.downloadLimitKb), fontSize = 11.5.sp, color = colors.Sub)
             })
             SettingRow(R.drawable.ic_wifi, title = "仅在 WiFi 下载", trailing = {
                 DaylToggle(settings.wifiOnly) {
@@ -99,30 +103,34 @@ fun SettingsScreen(
 
         GroupCard {
             SettingRow(R.drawable.ic_link, title = "代理", onClick = { showProxy = true }, trailing = {
-                Text(proxySummary(settings.proxy), fontSize = 11.5.sp, color = DaylPalette.Sub)
+                Text(proxySummary(settings.proxy), fontSize = 11.5.sp, color = colors.Sub)
+            })
+            Divider()
+            SettingRow(R.drawable.ic_appearance, title = "外观", onClick = { showTheme = true }, trailing = {
+                Text(themeModeLabel(settings.themeMode), fontSize = 11.5.sp, color = colors.Sub)
             })
         }
 
         Spacer(Modifier.height(14.dp))
 
         GroupCard {
-            SettingRow(R.drawable.ic_file, DaylPalette.Green, DaylPalette.GreenLight, "用户协议", onClick = {
+            SettingRow(R.drawable.ic_file, colors.Green, colors.GreenLight, "用户协议", onClick = {
                 onMessage("用户协议：仅下载您有权下载的内容")
             }) { Arrow() }
             Divider()
-            SettingRow(R.drawable.ic_shield, DaylPalette.Green, DaylPalette.GreenLight, "隐私政策", onClick = {
+            SettingRow(R.drawable.ic_shield, colors.Green, colors.GreenLight, "隐私政策", onClick = {
                 onMessage("隐私政策：最小必要权限")
             }) { Arrow() }
             Divider()
-            SettingRow(R.drawable.ic_warn, DaylPalette.Red, DaylPalette.RedLight, "侵权举报", onClick = {
+            SettingRow(R.drawable.ic_warn, colors.Red, colors.RedLight, "侵权举报", onClick = {
                 onMessage("侵权举报入口已打开")
             }) { Arrow() }
             Divider()
-            SettingRow(R.drawable.ic_file, DaylPalette.Green, DaylPalette.GreenLight, "开源许可", onClick = {
+            SettingRow(R.drawable.ic_file, colors.Green, colors.GreenLight, "开源许可", onClick = {
                 showLicenses = true
             }) { Arrow() }
             Divider()
-            SettingRow(R.drawable.ic_file, DaylPalette.Green, DaylPalette.GreenLight, "导出诊断", onClick = {
+            SettingRow(R.drawable.ic_file, colors.Green, colors.GreenLight, "导出诊断", onClick = {
                 onExportDiagnostics()
             }) { Arrow() }
         }
@@ -132,7 +140,7 @@ fun SettingsScreen(
             "极速Download v1.0 · 下载管理器",
             modifier = Modifier.fillMaxWidth(),
             fontSize = 11.sp,
-            color = DaylPalette.Mute,
+            color = colors.Mute,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
@@ -147,15 +155,15 @@ fun SettingsScreen(
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(if (settings.maxConcurrent == value) DaylPalette.BrandLight else DaylPalette.Card)
-                                .border(1.dp, if (settings.maxConcurrent == value) DaylPalette.Brand else DaylPalette.Line, RoundedCornerShape(9.dp))
+                                .background(if (settings.maxConcurrent == value) colors.BrandLight else colors.Control)
+                                .border(1.dp, if (settings.maxConcurrent == value) colors.Brand else colors.Line, RoundedCornerShape(9.dp))
                                 .clickable {
                                     onMaxConcurrent(value)
                                     showConcurrency = false
                                 }
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
-                            Text("$value", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                            Text("$value", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
                         }
                     }
                 }
@@ -177,10 +185,10 @@ fun SettingsScreen(
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(if (settings.downloadLimitKb == value) DaylPalette.BrandLight else DaylPalette.Card)
+                                .background(if (settings.downloadLimitKb == value) colors.BrandLight else colors.Control)
                                 .border(
                                     1.dp,
-                                    if (settings.downloadLimitKb == value) DaylPalette.Brand else DaylPalette.Line,
+                                    if (settings.downloadLimitKb == value) colors.Brand else colors.Line,
                                     RoundedCornerShape(9.dp)
                                 )
                                 .clickable {
@@ -189,7 +197,7 @@ fun SettingsScreen(
                                 }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Text(limitLabel(value), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                            Text(limitLabel(value), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
                         }
                     }
                 }
@@ -205,6 +213,17 @@ fun SettingsScreen(
             onSave = {
                 onSaveProxy(it)
                 showProxy = false
+            }
+        )
+    }
+
+    if (showTheme) {
+        ThemeModeDialog(
+            selected = settings.themeMode,
+            onDismiss = { showTheme = false },
+            onSelect = {
+                onThemeModeChange(it)
+                showTheme = false
             }
         )
     }
@@ -225,7 +244,7 @@ fun SettingsScreen(
                         .heightIn(max = 380.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Text(licenseText, fontSize = 9.5.sp, lineHeight = 13.sp, color = DaylPalette.Sub)
+                    Text(licenseText, fontSize = 9.5.sp, lineHeight = 13.sp, color = colors.Sub)
                 }
             },
             confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("关闭") } }
@@ -234,7 +253,47 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun ThemeModeDialog(
+    selected: ThemeMode,
+    onDismiss: () -> Unit,
+    onSelect: (ThemeMode) -> Unit
+) {
+    val colors = LocalDaylColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("外观") },
+        text = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThemeMode.entries.forEach { item ->
+                    val isSelected = selected == item
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (isSelected) colors.BrandLight else colors.Control)
+                            .border(1.dp, if (isSelected) colors.Brand else colors.Line, RoundedCornerShape(9.dp))
+                            .clickable { onSelect(item) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            themeModeLabel(item),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) colors.Brand else colors.Ink2
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }
+    )
+}
+
+@Composable
 private fun ProxyDialog(initial: ProxySettings, onDismiss: () -> Unit, onSave: (ProxySettings) -> Unit) {
+    val colors = LocalDaylColors.current
     var enabled by remember { mutableStateOf(initial.enabled) }
     var type by remember { mutableStateOf(initial.type) }
     var host by remember { mutableStateOf(initial.host) }
@@ -257,12 +316,12 @@ private fun ProxyDialog(initial: ProxySettings, onDismiss: () -> Unit, onSave: (
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(if (selected) DaylPalette.BrandLight else DaylPalette.Card)
-                                .border(1.dp, if (selected) DaylPalette.Brand else DaylPalette.Line, RoundedCornerShape(9.dp))
+                                .background(if (selected) colors.BrandLight else colors.Control)
+                                .border(1.dp, if (selected) colors.Brand else colors.Line, RoundedCornerShape(9.dp))
                                 .clickable { type = item }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(item.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) DaylPalette.Brand else DaylPalette.Ink2)
+                            Text(item.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) colors.Brand else colors.Ink2)
                         }
                     }
                 }
@@ -273,7 +332,7 @@ private fun ProxyDialog(initial: ProxySettings, onDismiss: () -> Unit, onSave: (
                 Text(
                     "WebView 走系统代理，App 内代理只作用于下载请求。",
                     fontSize = 11.sp,
-                    color = DaylPalette.Sub
+                    color = colors.Sub
                 )
             }
         },
@@ -297,23 +356,24 @@ private fun ProxyDialog(initial: ProxySettings, onDismiss: () -> Unit, onSave: (
 
 @Composable
 private fun Field(label: String, value: String, onChange: (String) -> Unit) {
+    val colors = LocalDaylColors.current
     Column {
-        Text(label, fontSize = 11.5.sp, color = DaylPalette.Sub)
+        Text(label, fontSize = 11.5.sp, color = colors.Sub)
         Spacer(Modifier.height(4.dp))
         Box(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(9.dp))
-                .background(DaylPalette.Card)
-                .border(1.dp, DaylPalette.Line, RoundedCornerShape(9.dp))
+                .background(colors.Control)
+                .border(1.dp, colors.Line, RoundedCornerShape(9.dp))
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 13.sp, color = DaylPalette.Ink),
-                cursorBrush = SolidColor(DaylPalette.Brand),
+                textStyle = TextStyle(fontSize = 13.sp, color = colors.Ink),
+                cursorBrush = SolidColor(colors.Brand),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -328,24 +388,33 @@ private fun proxySummary(proxy: ProxySettings): String = when {
 
 @Composable
 private fun Divider() {
+    val colors = LocalDaylColors.current
     Box(
         Modifier
             .fillMaxWidth()
             .padding(start = 53.dp)
             .height(1.dp)
-            .background(DaylPalette.Line2)
+            .background(colors.Line2)
     )
 }
 
 @Composable
 private fun Arrow() {
+    val colors = LocalDaylColors.current
     Icon(
         painterResource(R.drawable.ic_arrow),
         contentDescription = null,
         modifier = Modifier.size(16.dp),
-        tint = DaylPalette.Mute
+        tint = colors.Mute
     )
 }
+
+internal fun themeModeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "跟随系统"
+    ThemeMode.LIGHT -> "日间"
+    ThemeMode.DARK -> "夜间"
+}
+
 private fun limitLabel(kb: Int): String = when {
     kb <= 0 -> "不限"
     kb % 1024 == 0 -> "${kb / 1024} MB/s"

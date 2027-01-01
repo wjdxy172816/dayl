@@ -8,7 +8,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
 import com.dayl.app.ui.AppViewModel
 import com.dayl.app.ui.DaylApp
 import com.dayl.core.ui.theme.DaylTheme
@@ -27,8 +35,23 @@ class MainActivity : ComponentActivity() {
         handleIncomingLink(intent)
 
         setContent {
-            DaylTheme {
-                DaylApp(viewModel)
+            val themeMode by viewModel.themeMode.collectAsState()
+            themeMode?.let { mode ->
+                val darkTheme = mode.resolvesToDark(isSystemInDarkTheme())
+                var imagePreviewVisible by remember { mutableStateOf(false) }
+                val lightSystemBars = darkTheme || imagePreviewVisible
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !lightSystemBars
+                        isAppearanceLightNavigationBars = !lightSystemBars
+                    }
+                }
+                DaylTheme(themeMode = mode) {
+                    DaylApp(
+                        viewModel = viewModel,
+                        onImagePreviewVisibilityChange = { imagePreviewVisible = it }
+                    )
+                }
             }
         }
     }

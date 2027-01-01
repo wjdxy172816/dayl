@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -50,7 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.dayl.app.BuildConfig
 import com.dayl.app.R
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.ui.theme.LocalDaylColors
 import org.json.JSONObject
 
 data class CapturedStream(val url: String, val headers: Map<String, String>)
@@ -66,6 +65,7 @@ fun SniffScreen(
     var input by remember { mutableStateOf(address) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val captured = remember { mutableStateListOf<CapturedStream>() }
+    val colors = LocalDaylColors.current
 
     fun capture(url: String, headers: Map<String, String> = emptyMap()) {
         if (!isMediaUrl(url)) return
@@ -104,26 +104,26 @@ fun SniffScreen(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(DaylPalette.Card)
-                    .border(1.dp, DaylPalette.Line, RoundedCornerShape(10.dp))
+                    .background(colors.Control)
+                    .border(1.dp, colors.Line, RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 if (input.isEmpty()) {
-                    Text("输入网页地址…", fontSize = 12.5.sp, color = DaylPalette.Mute)
+                    Text("输入网页地址…", fontSize = 12.5.sp, color = colors.Hint)
                 }
                 BasicTextField(
                     value = input,
                     onValueChange = { input = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 12.5.sp, color = DaylPalette.Ink),
-                    cursorBrush = SolidColor(DaylPalette.Brand),
+                    textStyle = TextStyle(fontSize = 12.5.sp, color = colors.Ink),
+                    cursorBrush = SolidColor(colors.Brand),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
             Box(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(DaylPalette.Brand)
+                    .background(colors.Brand)
                     .clickable {
                         val target = input.trim()
                         if (target.isBlank()) {
@@ -135,17 +135,17 @@ fun SniffScreen(
                     }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Text("打开", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("打开", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = colors.OnBrand)
             }
             Box(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(DaylPalette.Card)
-                    .border(1.dp, DaylPalette.Brand, RoundedCornerShape(10.dp))
+                    .background(colors.Control)
+                    .border(1.dp, colors.Brand, RoundedCornerShape(10.dp))
                     .clickable { webView?.let { runScan(it) } }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Text("扫描", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Brand)
+                Text("扫描", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = colors.Brand)
             }
         }
 
@@ -200,17 +200,17 @@ fun SniffScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(DaylPalette.Card)
+                .background(colors.Card)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("已捕获 ${captured.size} 个媒体流", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                Text("已捕获 ${captured.size} 个媒体流", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
                 Spacer(Modifier.weight(1f))
-                Text("仅点播 · 有权内容", fontSize = 11.sp, color = DaylPalette.Sub)
+                Text("仅点播 · 有权内容", fontSize = 11.sp, color = colors.Sub)
             }
             if (captured.isEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text("在页面里播放视频，这里会出现可下载的媒体地址", fontSize = 11.5.sp, color = DaylPalette.Sub)
+                Text("在页面里播放视频，这里会出现可下载的媒体地址", fontSize = 11.5.sp, color = colors.Sub)
             } else {
                 Column(
                     Modifier
@@ -240,6 +240,7 @@ fun SniffScreen(
 
 @Composable
 private fun CapturedRow(stream: CapturedStream, onDownload: () -> Unit) {
+    val colors = LocalDaylColors.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -251,24 +252,24 @@ private fun CapturedRow(stream: CapturedStream, onDownload: () -> Unit) {
             painterResource(R.drawable.ic_play),
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = DaylPalette.Sniff
+            tint = colors.Sniff
         )
         Text(
             stream.url,
             modifier = Modifier.weight(1f),
             fontSize = 11.5.sp,
-            color = DaylPalette.Ink2,
+            color = colors.Ink2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Box(
             Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, DaylPalette.Sniff, RoundedCornerShape(8.dp))
+                .border(1.dp, colors.Sniff, RoundedCornerShape(8.dp))
                 .clickable(onClick = onDownload)
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
-            Text("下载", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Sniff)
+            Text("下载", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.Sniff)
         }
     }
 }

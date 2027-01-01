@@ -29,14 +29,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.app.ui.model.TorrentFileUi
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.ui.theme.LocalDaylColors
 
 /** 种子任务次级页：整体进度 + 每个文件进度。 */
 @Composable
 fun TorrentFilesScreen(task: TaskUi?, onBack: () -> Unit) {
+    val colors = LocalDaylColors.current
     if (task == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("任务不存在", fontSize = 13.sp, color = DaylPalette.Sub)
+            Text("任务不存在", fontSize = 13.sp, color = colors.Sub)
         }
         return
     }
@@ -49,15 +50,15 @@ fun TorrentFilesScreen(task: TaskUi?, onBack: () -> Unit) {
         item { SummaryCard(task) }
         if (task.torrentFiles.isEmpty()) {
             item {
-                Text("还没有解析到文件列表", fontSize = 12.sp, color = DaylPalette.Sub)
+                Text("还没有解析到文件列表", fontSize = 12.sp, color = colors.Sub)
             }
         } else {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("全部文件（${task.torrentFiles.size}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+                    Text("全部文件（${task.torrentFiles.size}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
                     Spacer(Modifier.weight(1f))
                     if (task.selectedFiles.isNotEmpty()) {
-                        Text("已筛选 ${task.selectedFiles.size} 个", fontSize = 11.sp, color = DaylPalette.Sub)
+                        Text("已筛选 ${task.selectedFiles.size} 个", fontSize = 11.sp, color = colors.Sub)
                     }
                 }
             }
@@ -71,28 +72,29 @@ fun TorrentFilesScreen(task: TaskUi?, onBack: () -> Unit) {
 
 @Composable
 private fun SummaryCard(task: TaskUi) {
-    val tint = if (task.isCompleted) DaylPalette.Green else DaylPalette.Brand
+    val colors = LocalDaylColors.current
+    val tint = if (task.isCompleted) colors.Green else colors.Brand
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(DaylPalette.Card)
-            .border(1.dp, DaylPalette.Line, RoundedCornerShape(14.dp))
+            .background(colors.Card)
+            .border(1.dp, colors.Line, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 13.dp)
     ) {
         Text(
             task.name,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold,
-            color = DaylPalette.Ink,
+            color = colors.Ink,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("整体进度", fontSize = 11.5.sp, color = DaylPalette.Sub)
+            Text("整体进度", fontSize = 11.5.sp, color = colors.Sub)
             Spacer(Modifier.weight(1f))
-            Text("${task.progress}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+            Text("${task.progress}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
         }
         Spacer(Modifier.height(6.dp))
         MiniProgress(task.progress, tint)
@@ -101,7 +103,7 @@ private fun SummaryCard(task: TaskUi) {
             Text(
                 "${task.downloadedLabel} / ${task.sizeLabel}",
                 fontSize = 11.sp,
-                color = DaylPalette.Sub
+                color = colors.Sub
             )
             Spacer(Modifier.weight(1f))
             val extra = buildString {
@@ -111,24 +113,25 @@ private fun SummaryCard(task: TaskUi) {
                     append("剩余 ${task.etaLabel}")
                 }
             }
-            if (extra.isNotBlank()) Text(extra, fontSize = 11.sp, color = DaylPalette.Sub)
+            if (extra.isNotBlank()) Text(extra, fontSize = 11.sp, color = colors.Sub)
         }
     }
 }
 
 @Composable
 private fun FileCard(file: TorrentFileUi, selected: Boolean) {
+    val colors = LocalDaylColors.current
     val tint = when {
-        !selected -> DaylPalette.Line
-        file.progress >= 100 -> DaylPalette.Green
-        else -> DaylPalette.Brand
+        !selected -> colors.Line
+        file.progress >= 100 -> colors.Green
+        else -> colors.Brand
     }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(DaylPalette.Card)
-            .border(1.dp, DaylPalette.Line, RoundedCornerShape(12.dp))
+            .background(colors.Card)
+            .border(1.dp, colors.Line, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,22 +140,22 @@ private fun FileCard(file: TorrentFileUi, selected: Boolean) {
                 modifier = Modifier.weight(1f),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) DaylPalette.Ink else DaylPalette.Sub,
+                color = if (selected) colors.Ink else colors.Sub,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.width(8.dp))
-            Text("${file.progress}%", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Ink2)
+            Text("${file.progress}%", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.Ink2)
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${formatBytes(file.downloaded)} / ${formatBytes(file.size)}",
                 fontSize = 10.5.sp,
-                color = DaylPalette.Sub
+                color = colors.Sub
             )
             Spacer(Modifier.weight(1f))
-            if (!selected) Text("未选择", fontSize = 10.5.sp, color = DaylPalette.Mute)
+            if (!selected) Text("未选择", fontSize = 10.5.sp, color = colors.Mute)
         }
         Spacer(Modifier.height(5.dp))
         MiniProgress(file.progress, tint)
@@ -161,12 +164,13 @@ private fun FileCard(file: TorrentFileUi, selected: Boolean) {
 
 @Composable
 private fun MiniProgress(progress: Int, tint: Color) {
+    val colors = LocalDaylColors.current
     Box(
         Modifier
             .fillMaxWidth()
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(DaylPalette.Line2)
+            .background(colors.Line2)
     ) {
         val fraction = (progress.coerceIn(0, 100)) / 100f
         if (fraction > 0f) {

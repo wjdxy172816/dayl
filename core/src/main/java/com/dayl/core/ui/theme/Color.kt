@@ -1,37 +1,153 @@
 package com.dayl.core.ui.theme
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** 与 design-tokens.css 一一对应的语义色板。 */
-object DaylPalette {
-    val Brand = Color(0xFF2B6CB0)
-    val BrandDark = Color(0xFF245A92)
-    val BrandLight = Color(0xFFE8F1FB)
+data class DaylColors(
+    val Brand: Color,
+    val BrandDark: Color,
+    val BrandLight: Color,
+    val Bt: Color,
+    val BtLight: Color,
+    val Sniff: Color,
+    val SniffLight: Color,
+    val Green: Color,
+    val GreenBright: Color,
+    val GreenLight: Color,
+    val Red: Color,
+    val RedLight: Color,
+    val Amber: Color,
+    val AmberLight: Color,
+    val Ink: Color,
+    val Ink2: Color,
+    val Sub: Color,
+    val Mute: Color,
+    val Hint: Color,
+    val Bg: Color,
+    val Card: Color,
+    val Line: Color,
+    val Line2: Color,
+    val Track: Color,
+    val Bar: Color,
+    val Control: Color,
+    val Sheet: Color,
+    val OnBrand: Color,
+    val OnDanger: Color,
+    val LogoStart: Color,
+    val LogoEnd: Color,
+    val OnLogo: Color,
+    val ToastBg: Color,
+    val ToastInk: Color,
+    val Scrim: Color,
+    val ToggleOff: Color,
+    val ToggleThumbOff: Color,
+    val ToggleThumbOn: Color,
+    val NeutralBg: Color,
+    val BadgeBg: Color,
+    val WarnBorder: Color,
+    val WarnInk: Color,
+    val InfoBorder: Color,
+    val InfoInk: Color,
+    val ErrorBorder: Color,
+    val ErrorInk: Color
+)
 
-    val Bt = Color(0xFF805AD5)
-    val BtLight = Color(0xFFF2EDFB)
+val LightDaylColors = DaylColors(
+    Brand = Color(0xFF2B6CB0),
+    BrandDark = Color(0xFF245A92),
+    BrandLight = Color(0xFFE8F1FB),
+    Bt = Color(0xFF805AD5),
+    BtLight = Color(0xFFF2EDFB),
+    Sniff = Color(0xFFC05621),
+    SniffLight = Color(0xFFFDF3E8),
+    Green = Color(0xFF2F855A),
+    GreenBright = Color(0xFF38A169),
+    GreenLight = Color(0xFFEEF8F2),
+    Red = Color(0xFFC53030),
+    RedLight = Color(0xFFFFF5F5),
+    Amber = Color(0xFFC05621),
+    AmberLight = Color(0xFFFFFAF0),
+    Ink = Color(0xFF1A202C),
+    Ink2 = Color(0xFF2D3748),
+    Sub = Color(0xFF718096),
+    Mute = Color(0xFFA0AEC0),
+    Hint = Color(0xFFA0AEC0),
+    Bg = Color(0xFFF4F6F9),
+    Card = Color(0xFFFFFFFF),
+    Line = Color(0xFFE6EAF0),
+    Line2 = Color(0xFFEDF0F4),
+    Track = Color(0xFFEDF0F4),
+    Bar = Color(0xFFFFFFFF),
+    Control = Color(0xFFFFFFFF),
+    Sheet = Color(0xFFFFFFFF),
+    OnBrand = Color(0xFFFFFFFF),
+    OnDanger = Color(0xFFFFFFFF),
+    LogoStart = Color(0xFF2B6CB0),
+    LogoEnd = Color(0xFF805AD5),
+    OnLogo = Color(0xFFFFFFFF),
+    ToastBg = Color(0xF01A202C),
+    ToastInk = Color(0xFFFFFFFF),
+    Scrim = Color(0x800F141E),
+    ToggleOff = Color(0xFFCBD5E0),
+    ToggleThumbOff = Color(0xFFFFFFFF),
+    ToggleThumbOn = Color(0xFFFFFFFF),
+    NeutralBg = Color(0xFFEEF1F5),
+    BadgeBg = Color(0xFFE8ECF2),
+    WarnBorder = Color(0xFFF6DFAB),
+    WarnInk = Color(0xFF7B341E),
+    InfoBorder = Color(0xFFCFE0F4),
+    InfoInk = Color(0xFF2A4365),
+    ErrorBorder = Color(0xFFFED7D7),
+    ErrorInk = Color(0xFF9B2C2C)
+)
 
-    val Sniff = Color(0xFFC05621)
-    val SniffLight = Color(0xFFFDF3E8)
+val DarkDaylColors = DaylColors(
+    Brand = Color(0xFF62A8FF),
+    BrandDark = Color(0xFF85BEFF),
+    BrandLight = Color(0xFF1B2E48),
+    Bt = Color(0xFFB794F6),
+    BtLight = Color(0xFF2A2242),
+    Sniff = Color(0xFFF4A565),
+    SniffLight = Color(0xFF3A281C),
+    Green = Color(0xFF5FD39B),
+    GreenBright = Color(0xFF48C78E),
+    GreenLight = Color(0xFF173427),
+    Red = Color(0xFFFF8585),
+    RedLight = Color(0xFF3D2028),
+    Amber = Color(0xFFF0B25C),
+    AmberLight = Color(0xFF382A19),
+    Ink = Color(0xFFE8EDF5),
+    Ink2 = Color(0xFFC7D1E0),
+    Sub = Color(0xFF93A1B5),
+    Mute = Color(0xFF7A889D),
+    Hint = Color(0xFF93A1B5),
+    Bg = Color(0xFF0F141D),
+    Card = Color(0xFF171F2B),
+    Line = Color(0xFF283345),
+    Line2 = Color(0xFF222C3B),
+    Track = Color(0xFF232D3C),
+    Bar = Color(0xFF131A25),
+    Control = Color(0xFF1E2735),
+    Sheet = Color(0xFF263144),
+    OnBrand = Color(0xFF091321),
+    OnDanger = Color(0xFF22080B),
+    LogoStart = Color(0xFF2563EB),
+    LogoEnd = Color(0xFF6D28D9),
+    OnLogo = Color(0xFFFFFFFF),
+    ToastBg = Color(0xFF263144),
+    ToastInk = Color(0xFFE8EDF5),
+    Scrim = Color(0xB803060B),
+    ToggleOff = Color(0xFF2F3B4D),
+    ToggleThumbOff = Color(0xFFFFFFFF),
+    ToggleThumbOn = Color(0xFF091321),
+    NeutralBg = Color(0xFF222C3A),
+    BadgeBg = Color(0xFF222C3A),
+    WarnBorder = Color(0xFF61472A),
+    WarnInk = Color(0xFFF5C684),
+    InfoBorder = Color(0xFF2D4B72),
+    InfoInk = Color(0xFFA6CEFF),
+    ErrorBorder = Color(0xFF6B3540),
+    ErrorInk = Color(0xFFFFABAB)
+)
 
-    val Green = Color(0xFF2F855A)
-    val GreenBright = Color(0xFF38A169)
-    val GreenLight = Color(0xFFEEF8F2)
-
-    val Red = Color(0xFFC53030)
-    val RedLight = Color(0xFFFFF5F5)
-
-    val Amber = Color(0xFFC05621)
-    val AmberLight = Color(0xFFFFFAF0)
-
-    val Ink = Color(0xFF1A202C)
-    val Ink2 = Color(0xFF2D3748)
-    val Sub = Color(0xFF718096)
-    val Mute = Color(0xFFA0AEC0)
-
-    val Bg = Color(0xFFF4F6F9)
-    val Card = Color(0xFFFFFFFF)
-    val Line = Color(0xFFE6EAF0)
-    val Line2 = Color(0xFFEDF0F4)
-    val Track = Color(0xFFEDF0F4)
-}
+val LocalDaylColors = staticCompositionLocalOf { LightDaylColors }

@@ -18,5 +18,6 @@ data class AppSettings(
     val backgroundResume: Boolean = true,
     val maxConcurrent: Int = 3,
     val downloadLimitKb: Int = 0,
-    val proxy: ProxySettings = ProxySettings()
+    val proxy: ProxySettings = ProxySettings(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM
 )

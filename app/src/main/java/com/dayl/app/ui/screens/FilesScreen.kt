@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.dayl.app.R
 import com.dayl.app.ui.components.EmptyState
 import com.dayl.app.ui.model.TaskUi
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.ui.theme.LocalDaylColors
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -42,6 +42,7 @@ fun FilesScreen(
     onConvert: (Long) -> Unit,
     onLongPress: (TaskUi) -> Unit
 ) {
+    val colors = LocalDaylColors.current
     val done = tasks.filter { it.isCompleted }
 
     Column(
@@ -50,7 +51,7 @@ fun FilesScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 18.dp)
     ) {
-        Text("最近完成", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DaylPalette.Sub)
+        Text("最近完成", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = colors.Sub)
         Spacer(Modifier.height(9.dp))
 
         if (done.isEmpty()) {
@@ -69,8 +70,8 @@ fun FilesScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(DaylPalette.Card)
-                        .border(1.dp, DaylPalette.Line, RoundedCornerShape(12.dp))
+                        .background(colors.Card)
+                        .border(1.dp, colors.Line, RoundedCornerShape(12.dp))
                         .combinedClickable(onClick = {}, onLongClick = { onLongPress(task) })
                         .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -80,14 +81,14 @@ fun FilesScreen(
                         Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(DaylPalette.GreenLight),
+                            .background(colors.GreenLight),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_file),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = DaylPalette.Green
+                            tint = colors.Green
                         )
                     }
                     Column(Modifier.weight(1f)) {
@@ -95,11 +96,11 @@ fun FilesScreen(
                             task.name,
                             fontSize = 12.8.sp,
                             fontWeight = FontWeight.Bold,
-                            color = DaylPalette.Ink,
+                            color = colors.Ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text("${task.sizeLabel} · 已完成", fontSize = 11.sp, color = DaylPalette.Sub)
+                        Text("${task.sizeLabel} · 已完成", fontSize = 11.sp, color = colors.Sub)
                     }
                     if (convertible) {
                         FileAction("转为MP4", primary = true) { onConvert(task.id) }
@@ -114,11 +115,12 @@ fun FilesScreen(
 
 @Composable
 private fun FileAction(text: String, primary: Boolean, onClick: () -> Unit) {
+    val colors = LocalDaylColors.current
     Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (primary) DaylPalette.Brand else DaylPalette.Card)
-            .border(1.dp, if (primary) DaylPalette.Brand else DaylPalette.Line, RoundedCornerShape(8.dp))
+            .background(if (primary) colors.Brand else colors.Control)
+            .border(1.dp, if (primary) colors.Brand else colors.Line, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
@@ -126,7 +128,7 @@ private fun FileAction(text: String, primary: Boolean, onClick: () -> Unit) {
             text,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = if (primary) androidx.compose.ui.graphics.Color.White else DaylPalette.Ink2
+            color = if (primary) colors.OnBrand else colors.Ink2
         )
     }
 }

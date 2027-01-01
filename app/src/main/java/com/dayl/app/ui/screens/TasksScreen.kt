@@ -17,7 +17,21 @@ import com.dayl.app.ui.components.TaskEntryGroup
 import com.dayl.app.ui.components.TaskCard
 import com.dayl.app.ui.model.TaskUi
 import com.dayl.engine.api.DownloadType
-import com.dayl.core.ui.theme.DaylPalette
+import com.dayl.core.ui.theme.DaylColors
+import com.dayl.core.ui.theme.LocalDaylColors
+
+internal fun taskEntryActions(
+    colors: DaylColors,
+    showTorrent: Boolean,
+    showSniff: Boolean,
+    onNew: () -> Unit,
+    onImportTorrent: () -> Unit,
+    onSniff: () -> Unit
+): List<TaskEntryAction> = listOfNotNull(
+    TaskEntryAction(R.drawable.ic_link, "粘贴链接", colors.Brand, colors.BrandLight, onNew),
+    if (showTorrent) TaskEntryAction(R.drawable.ic_magnet, "导入种子", colors.Bt, colors.BtLight, onImportTorrent) else null,
+    if (showSniff) TaskEntryAction(R.drawable.ic_eye, "嗅探页面", colors.Sniff, colors.SniffLight, onSniff) else null
+)
 
 @Composable
 fun TasksScreen(
@@ -33,6 +47,7 @@ fun TasksScreen(
     showTorrent: Boolean = true,
     showSniff: Boolean = true
 ) {
+    val colors = LocalDaylColors.current
     val active = tasks.filter { !it.isCompleted }
     val done = tasks.filter { it.isCompleted }
 
@@ -42,11 +57,7 @@ fun TasksScreen(
     ) {
         item {
             TaskEntryGroup(
-                actions = listOfNotNull(
-                    TaskEntryAction(R.drawable.ic_link, "粘贴链接", DaylPalette.Brand, DaylPalette.BrandLight, onNew),
-                    if (showTorrent) TaskEntryAction(R.drawable.ic_magnet, "导入种子", DaylPalette.Bt, DaylPalette.BtLight, onImportTorrent) else null,
-                    if (showSniff) TaskEntryAction(R.drawable.ic_eye, "嗅探页面", DaylPalette.Sniff, DaylPalette.SniffLight, onSniff) else null
-                ),
+                actions = taskEntryActions(colors, showTorrent, showSniff, onNew, onImportTorrent, onSniff),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
             )
         }
