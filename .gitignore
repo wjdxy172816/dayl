@@ -9,3 +9,7 @@ captures/
 .kotlin/
 /doc
 /docs/screenshots
+
+# DSH/Claude 本地环境覆盖文件（含本机路径，不入库）
+AGENTS.local.md
+CLAUDE.local.md
